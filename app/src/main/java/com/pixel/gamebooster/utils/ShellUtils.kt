@@ -51,7 +51,7 @@ object ShellUtils {
                 try {
                     val output = it.inputStream.bufferedReader().use { reader -> reader.readText() }.trim()
                     runCatching { it.errorStream.close() }
-                    it.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    it.waitFor()
                     output
                 } finally {
                     it.destroy()
@@ -100,12 +100,9 @@ object ShellUtils {
                 // Drain stdout and stderr before waiting so full pipes cannot deadlock waitFor().
                 runCatching { process.inputStream.bufferedReader().use { it.readText() } }
                 val err = runCatching { process.errorStream.bufferedReader().use { it.readText() } }.getOrDefault("")
-                val finished = process.waitFor(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                if (!finished) {
-                    Log.e(TAG, "Shizuku command timed out after ${COMMAND_TIMEOUT_SECONDS}s: $command")
-                    return false
-                }
-                val exitCode = process.exitValue()
+                // Use no-arg waitFor(): ShizukuRemoteProcess throws IllegalArgumentException on premature exitValue()
+                // inside Java's default waitFor(timeout, unit) polling loop.
+                val exitCode = process.waitFor()
                 if (exitCode != 0) {
                     Log.e(TAG, "Shizuku error ($exitCode): $err")
                 }
