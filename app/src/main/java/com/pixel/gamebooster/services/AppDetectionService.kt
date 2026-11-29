@@ -98,7 +98,6 @@ class AppDetectionService : Service() {
                     val gameApps = settingsRepository.gameApps.value
                     if (currentPackage != null && !PackageFilterUtils.isPackageIgnored(currentPackage, this@AppDetectionService, gameApps)) {
                         val isGame = GameDetectionUtils.isGame(this@AppDetectionService, currentPackage, gameApps)
-                        Log.d(TAG, "Detection poll: pkg=$currentPackage, isGame=$isGame, isModeActive=${GameModeManager.isGameModeActive}")
 
                         if (currentPackage == lastPackageName) {
                             if (!GameModeManager.isGameModeActive && isGame) {
@@ -118,6 +117,7 @@ class AppDetectionService : Service() {
                         } else {
                             val oldPackage = lastPackageName
                             lastPackageName = currentPackage
+                            Log.d(TAG, "Foreground changed: pkg=$currentPackage, isGame=$isGame, isModeActive=${GameModeManager.isGameModeActive}")
 
                             if (isGame) {
                                 GameModeManager.onGameForeground(
