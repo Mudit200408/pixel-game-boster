@@ -223,6 +223,8 @@
     <string name="services_gearhead_desc">Pauses Android Auto background connection services.</string>
     <string name="services_as_title">Android System Intelligence</string>
     <string name="services_as_desc">Pauses Now Playing and Live Caption while gaming.</string>
+    <string name="services_wildlife_title">Pixel VPN (Wildlife)</string>
+    <string name="services_wildlife_desc">Pauses background VPN network-change listeners while gaming.</string>
 
     <!-- AppSelectionSheet (app_select_) -->
     <string name="app_select_default_title">Select Apps to Freeze</string>

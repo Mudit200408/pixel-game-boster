@@ -74,7 +74,13 @@ val SYSTEM_SERVICES_DEFINITIONS = listOf(
         id = "com.google.android.as",
         titleRes = R.string.services_as_title,
         descriptionRes = R.string.services_as_desc,
-        command = "cmd package suspend --user 0 com.google.android.as",
+        command = "pm disable-user --user 0 com.google.android.as",
+    ),
+    SystemServiceDef(
+        id = "com.google.android.apps.privacy.wildlife",
+        titleRes = R.string.services_wildlife_title,
+        descriptionRes = R.string.services_wildlife_desc,
+        command = "pm disable-user --user 0 com.google.android.apps.privacy.wildlife",
     ),
 )
 
