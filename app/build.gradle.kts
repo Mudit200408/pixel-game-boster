@@ -88,9 +88,15 @@ android {
         abortOnError = true
         checkReleaseBuilds = true
     }
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 }
 
 gradle.taskGraph.whenReady {
+    val requireSigning = project.findProperty("requireSigning")?.toString()?.toBoolean() == true
     val isReleaseTask = allTasks.any { task ->
         task.project == project &&
             (task.name.contains("Release", ignoreCase = false) &&
@@ -98,7 +104,7 @@ gradle.taskGraph.whenReady {
                     task.name.startsWith("bundle") ||
                     task.name.startsWith("package")))
     }
-    if (isReleaseTask) {
+    if (requireSigning && isReleaseTask) {
         val releaseSigning = android.signingConfigs.findByName("release")
         val hasValidSigning = releaseSigning?.storeFile?.exists() == true &&
             !releaseSigning.storePassword.isNullOrBlank() &&

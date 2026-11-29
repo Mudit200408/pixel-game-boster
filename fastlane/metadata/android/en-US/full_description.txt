@@ -1,0 +1,16 @@
+Pixel Game Booster is a Material 3 Expressive performance booster and customizable in-game overlay built for Android devices (focusing on Pixel devices), without requiring root.
+
+Features:
+- Automatic Game Detection: Automatically activates when you launch a game, switches smoothly between games, and restores all system settings on exit or crash recovery.
+- Per-Game Profiles: Use global defaults or customize Performance, Display, Suspension, and Network settings for each game.
+- Performance & 120Hz Display Lock: Switch between Battery, Standard, and Performance profiles, and lock your display to 120Hz to prevent sudden refresh-rate dips.
+- Memory & App Freezer: Clears background apps, enables Android's app freezer, and pauses selected user apps or background Google services while you play.
+- Distraction-Free Gaming: Locks auto-brightness, disables accidental edge back gestures and Quick Tap, and enables Game DND.
+- Network & Power Stabilization: Keeps Wi-Fi in low-latency mode, pauses background scans and master auto-sync, temporarily disables Private DNS, and protects against Battery Saver throttling.
+- Customizable In-Game Overlay & Screen Recorder: Choose between an Edge Bar or Floating Button with Monet/custom colors, drag-and-drop layout editor, live stats (FPS, Temp, Wattage, Battery %), custom tap gestures, quick sliders, and a built-in screen recorder.
+
+Requirements:
+- Shizuku (for display locks, performance modes, app suspension, and network tweaks)
+- Accessibility Service & Usage Access (for automatic game launch/exit detection)
+- Display Over Other Apps & Modify System Settings (for the in-game overlay and brightness slider)
+- Do Not Disturb & Notifications (for Game DND and foreground service status)
