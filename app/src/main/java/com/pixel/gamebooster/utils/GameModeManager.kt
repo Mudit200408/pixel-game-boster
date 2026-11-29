@@ -126,8 +126,13 @@ object GameModeManager {
         ),
         SystemServiceRule(
             key = "com.google.android.as",
-            suspendCmd = "cmd package suspend --user 0 com.google.android.as && am force-stop com.google.android.as",
-            restoreCmd = "cmd package unsuspend --user 0 com.google.android.as && cmd package unstop --user 0 com.google.android.as",
+            suspendCmd = "pm disable-user --user 0 com.google.android.as",
+            restoreCmd = "pm enable com.google.android.as",
+        ),
+        SystemServiceRule(
+            key = "com.google.android.apps.privacy.wildlife",
+            suspendCmd = "pm disable-user --user 0 com.google.android.apps.privacy.wildlife",
+            restoreCmd = "pm enable com.google.android.apps.privacy.wildlife",
         ),
     )
 
