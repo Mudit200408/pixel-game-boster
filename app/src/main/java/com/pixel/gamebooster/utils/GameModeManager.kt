@@ -71,6 +71,7 @@ object GameModeManager {
     private var didDisablePrivateDns = false
 
     private var activeGameSuspendedApps: Set<String> = emptySet()
+    private var activeGameRestrictedBgApps: Set<String> = emptySet()
 
     private var wifiHighPerfLock: WifiManager.WifiLock? = null
     private var wifiLowLatencyLock: WifiManager.WifiLock? = null
@@ -160,6 +161,7 @@ object GameModeManager {
     private const val KEY_AUTO_BRIGHTNESS_PREV = "auto_brightness_prev"
     private const val KEY_SUSPENDED_APPS = "suspended_apps_snapshot"
     private const val KEY_SUSPENDED_SERVICES = "suspended_services_snapshot"
+    private const val KEY_RESTRICTED_BG_APPS = "restricted_bg_apps_snapshot"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -235,10 +237,16 @@ object GameModeManager {
             .apply()
     }
 
-    private fun persistSuspendedPackagesSnapshot(context: Context, apps: Set<String>, services: Set<String>) {
+    private fun persistSuspendedPackagesSnapshot(
+        context: Context,
+        apps: Set<String>,
+        services: Set<String>,
+        restrictedBgApps: Set<String>,
+    ) {
         getPrefs(context).edit()
             .putStringSet(KEY_SUSPENDED_APPS, apps.toSet())
             .putStringSet(KEY_SUSPENDED_SERVICES, services.toSet())
+            .putStringSet(KEY_RESTRICTED_BG_APPS, restrictedBgApps.toSet())
             .apply()
     }
 
@@ -246,6 +254,7 @@ object GameModeManager {
         getPrefs(context).edit()
             .remove(KEY_SUSPENDED_APPS)
             .remove(KEY_SUSPENDED_SERVICES)
+            .remove(KEY_RESTRICTED_BG_APPS)
             .apply()
     }
 
@@ -335,8 +344,9 @@ object GameModeManager {
         val prefs = getPrefs(context)
         val apps = prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet().orEmpty()
         val services = prefs.getStringSet(KEY_SUSPENDED_SERVICES, emptySet())?.toSet().orEmpty()
-        if ((apps.isNotEmpty() || services.isNotEmpty()) && !isGameModeActive) {
-            Log.w(TAG, "Detected dangling suspended apps/services (${apps.size} apps, ${services.size} services). Recovering...")
+        val restrictedBgApps = prefs.getStringSet(KEY_RESTRICTED_BG_APPS, emptySet())?.toSet().orEmpty()
+        if ((apps.isNotEmpty() || services.isNotEmpty() || restrictedBgApps.isNotEmpty()) && !isGameModeActive) {
+            Log.w(TAG, "Detected dangling suspended apps/services (${apps.size} apps, ${services.size} services, ${restrictedBgApps.size} bg-restricted). Recovering...")
             scope.launch {
                 if (apps.isNotEmpty()) {
                     val unsuspendCmd = apps.joinToString(" && ") { pkg ->
@@ -344,6 +354,12 @@ object GameModeManager {
                         "cmd package unsuspend --user 0 $q && cmd package unstop --user 0 $q"
                     }
                     ShellUtils.runCommand(context, unsuspendCmd)
+                }
+                if (restrictedBgApps.isNotEmpty()) {
+                    val allowBgCmd = restrictedBgApps.joinToString(" && ") { pkg ->
+                        "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
+                    }
+                    ShellUtils.runCommand(context, allowBgCmd)
                 }
                 val sysCmds = buildSystemServiceCommands(services, suspend = false)
                 if (sysCmds.isNotEmpty()) {
@@ -530,9 +546,20 @@ object GameModeManager {
                 Log.d(TAG, "Suspended ${appsToSuspend.size} user background apps: $appsToSuspend")
             }
 
+            // 6b. Restrict background execution via AppOps (blocks background jobs/syncs)
+            val appsToRestrictBg = if (profile.restrictBackgroundApps) appsToSuspend else emptySet()
+            activeGameRestrictedBgApps = appsToRestrictBg
+            if (appsToRestrictBg.isNotEmpty()) {
+                val restrictBgCmd = appsToRestrictBg.joinToString(" && ") { pkg ->
+                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND ignore"
+                }
+                ShellUtils.runCommand(context, restrictBgCmd)
+                Log.d(TAG, "Restricted background execution for ${appsToRestrictBg.size} apps")
+            }
+
             // 7. Freeze system services
             val servicesToSuspend = repo.suspendedServices.value
-            persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend)
+            persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend, appsToRestrictBg)
             val sysCmds = buildSystemServiceCommands(servicesToSuspend, suspend = true)
             if (sysCmds.isNotEmpty()) {
                 ShellUtils.runCommand(context, sysCmds.joinToString(" && "))
@@ -984,6 +1011,15 @@ object GameModeManager {
                 ShellUtils.runCommand(context, unsuspendCmd)
             }
             activeGameSuspendedApps = emptySet()
+
+            // 2b. Restore background AppOps restriction
+            if (activeGameRestrictedBgApps.isNotEmpty()) {
+                val allowBgCmd = activeGameRestrictedBgApps.joinToString(" && ") { pkg ->
+                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
+                }
+                ShellUtils.runCommand(context, allowBgCmd)
+                activeGameRestrictedBgApps = emptySet()
+            }
 
             // 3. Re-enable system services
             val restoreSysCmds = buildSystemServiceCommands(repo.suspendedServices.value, suspend = false)
@@ -1563,6 +1599,15 @@ object GameModeManager {
                 cmds.add("cmd package unsuspend --user 0 $q && cmd package unstop --user 0 $q")
             }
             activeGameSuspendedApps = emptySet()
+
+            // 2b. Restore background AppOps restriction
+            if (activeGameRestrictedBgApps.isNotEmpty()) {
+                val allowBgCmd = activeGameRestrictedBgApps.joinToString(" && ") { pkg ->
+                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
+                }
+                ShellUtils.runCommand(context, allowBgCmd)
+                activeGameRestrictedBgApps = emptySet()
+            }
         }
         cmds.addAll(buildSystemServiceCommands(services, suspend = suspended))
         if (cmds.isNotEmpty()) {

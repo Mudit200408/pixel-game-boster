@@ -27,5 +27,6 @@ data class GameProfileEntity(
     val interruptionMode: Int = 1,
     val callHandlingMode: Int = 0,
     val suspendedApps: Set<String> = emptySet(),
+    val restrictBackgroundApps: Boolean = false,
     val lastPlayedTimestamp: Long = 0L,
 )

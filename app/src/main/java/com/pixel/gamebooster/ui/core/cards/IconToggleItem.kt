@@ -111,7 +111,7 @@ fun IconToggleItem(
                     text = effectiveSubtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = supportingColor,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

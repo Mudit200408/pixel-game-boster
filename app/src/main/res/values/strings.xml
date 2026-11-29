@@ -131,6 +131,9 @@
     <string name="freezer_disable_quick_tap_title">Disable Quick Tap</string>
     <string name="freezer_disable_quick_tap_desc">Disables Quick Tap on the back of your phone to reduce input lag.</string>
     <string name="freezer_disable_quick_tap_cmd" translatable="false">settings put secure columbus_enabled 0</string>
+    <string name="freezer_restrict_bg_title">Restrict Background Activity</string>
+    <string name="freezer_restrict_bg_desc">Blocks background jobs and syncs for selected apps; priority alerts may still arrive.</string>
+    <string name="freezer_restrict_bg_cmd" translatable="false">cmd appops set &lt;pkg&gt; RUN_ANY_IN_BACKGROUND ignore</string>
     <string name="freezer_warning_prefix">"WARNING: "</string>
     <string name="freezer_warning_desc">Selected apps and services pause while you play and resume when you exit.</string>
     <string name="freezer_warning_full">WARNING: Selected apps and services pause while you play and resume when you exit.</string>
