@@ -84,9 +84,11 @@ fun AppFreezerScreen(
     val globalSuspendedApps by repo.suspendedApps.collectAsState()
     val suspendedServices by repo.suspendedServices.collectAsState()
     val globalDisableQuickTap by repo.isDisableQuickTap.collectAsState()
+    val globalRestrictBgApps by repo.isRestrictBackgroundApps.collectAsState()
 
     val suspendedApps = currentProfile?.suspendedApps ?: globalSuspendedApps
     val disableQuickTap = currentProfile?.disableQuickTap ?: globalDisableQuickTap
+    val restrictBgApps = currentProfile?.restrictBackgroundApps ?: globalRestrictBgApps
 
     val onRemoveApp: (String) -> Unit = { pkg ->
         if (isScoped && currentProfile != null) {
@@ -95,12 +97,12 @@ fun AppFreezerScreen(
                 suspendedApps = currentProfile.suspendedApps - pkg,
             )
             scope.launch {
-                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg")
+                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
                 repo.saveProfile(updated)
             }
         } else {
             scope.launch {
-                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg")
+                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
                 repo.setSuspendedApps(suspendedApps - pkg)
             }
         }
@@ -113,6 +115,16 @@ fun AppFreezerScreen(
             }
         } else {
             repo.setDisableQuickTap(value)
+        }
+    }
+
+    val onRestrictBgAppsChange: (Boolean) -> Unit = { value ->
+        if (isScoped && currentProfile != null) {
+            scope.launch {
+                repo.saveProfile(currentProfile.copy(customized = true, restrictBackgroundApps = value))
+            }
+        } else {
+            repo.setRestrictBackgroundApps(value)
         }
     }
 
@@ -165,6 +177,8 @@ fun AppFreezerScreen(
                         suspendedServicesCount = suspendedServices.size,
                         onOpenAppSelectionSheet = onOpenAppSelectionSheet,
                         onOpenServicesSheet = onOpenServicesSheet,
+                        restrictBgApps = restrictBgApps,
+                        onRestrictBgAppsChange = onRestrictBgAppsChange,
                         disableQuickTap = disableQuickTap,
                         onDisableQuickTapChange = onDisableQuickTapChange,
                     )
@@ -184,6 +198,8 @@ fun AppFreezerScreen(
                 suspendedServicesCount = suspendedServices.size,
                 onOpenAppSelectionSheet = onOpenAppSelectionSheet,
                 onOpenServicesSheet = onOpenServicesSheet,
+                restrictBgApps = restrictBgApps,
+                onRestrictBgAppsChange = onRestrictBgAppsChange,
                 disableQuickTap = disableQuickTap,
                 onDisableQuickTapChange = onDisableQuickTapChange,
             )
@@ -320,6 +336,8 @@ private fun FreezerProcessManagementSection(
     suspendedServicesCount: Int,
     onOpenAppSelectionSheet: () -> Unit,
     onOpenServicesSheet: () -> Unit,
+    restrictBgApps: Boolean,
+    onRestrictBgAppsChange: (Boolean) -> Unit,
     disableQuickTap: Boolean,
     onDisableQuickTapChange: (Boolean) -> Unit,
 ) {
@@ -369,14 +387,24 @@ private fun FreezerProcessManagementSection(
 
     RoundedCardContainer {
         IconToggleItem(
+            title = stringResource(R.string.freezer_restrict_bg_title),
+            subtitle = stringResource(R.string.freezer_restrict_bg_desc),
+            command = stringResource(R.string.freezer_restrict_bg_cmd),
+            icon = Icons.Rounded.Apps,
+            isChecked = restrictBgApps,
+            onCheckedChange = onRestrictBgAppsChange,
+            index = 0,
+            count = 2,
+        )
+        IconToggleItem(
             title = stringResource(R.string.freezer_disable_quick_tap_title),
             subtitle = stringResource(R.string.freezer_disable_quick_tap_desc),
             command = stringResource(R.string.freezer_disable_quick_tap_cmd),
             icon = Icons.Rounded.TouchApp,
             isChecked = disableQuickTap,
             onCheckedChange = onDisableQuickTapChange,
-            index = 0,
-            count = 1,
+            index = 1,
+            count = 2,
         )
     }
 }

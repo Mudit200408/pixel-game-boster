@@ -75,6 +75,7 @@ class SettingsRepository(
 
         const val KEY_GAMES = "game_packages"
         const val KEY_SUSPENDED_APPS = "suspended_user_packages"
+        const val KEY_RESTRICT_BACKGROUND_APPS = "restrict_background_apps"
         const val KEY_SUSPENDED_SERVICES = "suspended_system_services"
 
         // Default system services to suspend
@@ -147,6 +148,7 @@ class SettingsRepository(
 
     val gameApps = MutableStateFlow(prefs.getStringSet(KEY_GAMES, emptySet())?.toSet() ?: emptySet())
     val suspendedApps = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet() ?: emptySet())
+    val isRestrictBackgroundApps = MutableStateFlow(prefs.getBoolean(KEY_RESTRICT_BACKGROUND_APPS, false))
     val suspendedServices = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_SERVICES, DEFAULT_SERVICES)?.toSet() ?: DEFAULT_SERVICES)
 
     // Strong reference retention against WeakHashMap garbage collection in SharedPreferencesImpl
@@ -171,6 +173,7 @@ class SettingsRepository(
             KEY_PAUSE_AUTO_SYNC -> isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
             KEY_PAUSE_AIRSYNC -> isPauseAirSync.value = prefs.getBoolean(KEY_PAUSE_AIRSYNC, true)
             KEY_DISABLE_PRIVATE_DNS -> isDisablePrivateDns.value = prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true)
+            KEY_RESTRICT_BACKGROUND_APPS -> isRestrictBackgroundApps.value = prefs.getBoolean(KEY_RESTRICT_BACKGROUND_APPS, false)
             KEY_THEME_MODE -> themeMode.value = prefs.getInt(KEY_THEME_MODE, 0)
             KEY_PITCH_BLACK -> isPitchBlack.value = prefs.getBoolean(KEY_PITCH_BLACK, false)
             KEY_TACTILE_HAPTICS -> {
@@ -304,6 +307,11 @@ class SettingsRepository(
     fun setPauseAirSync(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_PAUSE_AIRSYNC, enabled).apply()
         isPauseAirSync.value = enabled
+    }
+
+    fun setRestrictBackgroundApps(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_RESTRICT_BACKGROUND_APPS, enabled).apply()
+        isRestrictBackgroundApps.value = enabled
     }
 
     fun setDisablePrivateDns(enabled: Boolean) {
@@ -491,6 +499,7 @@ class SettingsRepository(
             interruptionMode = 1,
             callHandlingMode = 0,
             suspendedApps = suspendedApps.value,
+            restrictBackgroundApps = isRestrictBackgroundApps.value,
             lastPlayedTimestamp = 0L,
         )
     }
@@ -531,6 +540,7 @@ class SettingsRepository(
                 fpsOverride,
                 interventionMode,
                 suspendedApps,
+                isRestrictBackgroundApps,
             )
         ) { Unit }
 

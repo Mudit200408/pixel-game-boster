@@ -25,6 +25,7 @@ data class GameProfile(
     val interruptionMode: Int = 1,
     val callHandlingMode: Int = 0,
     val suspendedApps: Set<String> = emptySet(),
+    val restrictBackgroundApps: Boolean = false,
     val lastPlayedTimestamp: Long = 0L,
 )
 
@@ -51,6 +52,7 @@ fun GameProfileEntity.toDomain(): GameProfile = GameProfile(
     interruptionMode = interruptionMode,
     callHandlingMode = callHandlingMode,
     suspendedApps = suspendedApps,
+    restrictBackgroundApps = restrictBackgroundApps,
     lastPlayedTimestamp = lastPlayedTimestamp,
 )
 
@@ -77,5 +79,6 @@ fun GameProfile.toEntity(): GameProfileEntity = GameProfileEntity(
     interruptionMode = interruptionMode,
     callHandlingMode = callHandlingMode,
     suspendedApps = suspendedApps,
+    restrictBackgroundApps = restrictBackgroundApps,
     lastPlayedTimestamp = lastPlayedTimestamp,
 )
