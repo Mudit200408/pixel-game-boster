@@ -35,6 +35,24 @@ Even on flagship Pixel phones, games can still suffer from sudden frame drops, m
 
 ---
 
+## Benchmarks
+
+Tested on **Google Pixel 9** using **3DMark Steel Nomad Light Stress Test (20 loops)**:
+
+<p align="center">
+  <img src="docs/benchmarks.png" alt="Google Pixel 9 3DMark Steel Nomad Light Benchmark Comparison" width="100%" />
+</p>
+
+| Metric | Without Game Booster | With Pixel Game Booster | Difference |
+| :--- | :---: | :---: | :---: |
+| **Best Loop Score** | 1,038 | **1,089** | **+4.9%** |
+| **Lowest Loop Score** | 857 | **894** | **+4.3%** |
+| **Frame Rate Range** | 5–9 FPS | **6–10 FPS** | **+1 FPS** |
+| **Peak Temperature** | 45°C (38°C–45°C) | **44°C (35°C–44°C)** | **-1°C** |
+| **Stability** | 82.6% | 82.1% | Recovers above 1,000 in loops 17–20 |
+
+---
+
 ## Features
 
 ### Automatic Game Detection & Per-Game Profiles
