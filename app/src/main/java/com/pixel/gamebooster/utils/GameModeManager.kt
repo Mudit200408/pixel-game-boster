@@ -137,6 +137,12 @@ object GameModeManager {
     private const val KEY_SUSPENDED_APPS = "suspended_apps_snapshot"
     private const val KEY_SUSPENDED_SERVICES = "suspended_services_snapshot"
     private const val KEY_RESTRICTED_BG_APPS = "restricted_bg_apps_snapshot"
+    private const val KEY_INTERVENED_GAME_PKG = "intervened_game_pkg"
+    private const val KEY_INTERVENED_GAME_PREV_MODE = "intervened_game_prev_mode"
+    private const val KEY_WIFI_NETWORK_SELECTION_LOCKED = "wifi_network_selection_locked"
+    private const val KEY_IPREACH_PREV_ENABLED = "ipreach_prev_enabled"
+    private const val KEY_AUTO_SYNC_PREV = "auto_sync_prev"
+    private const val KEY_AIRSYNC_PAUSED = "airsync_paused"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -247,6 +253,63 @@ object GameModeManager {
         }
     }
 
+    fun recoverLeakedGameIntervention(context: Context) {
+        val prefs = getPrefs(context)
+        val pkg = prefs.getString(KEY_INTERVENED_GAME_PKG, null) ?: return
+        if (isGameModeActive) return
+        val prevMode = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
+        Log.w(TAG, "Detected dangling game intervention ($pkg, prevMode=$prevMode). Recovering...")
+        val qPkg = shellQuote(pkg)
+        ShellUtils.runCommand(context, "cmd game reset $qPkg && cmd game mode $prevMode $qPkg") { success ->
+            if (success) {
+                prefs.edit().remove(KEY_INTERVENED_GAME_PKG).remove(KEY_INTERVENED_GAME_PREV_MODE).apply()
+            }
+        }
+    }
+
+    fun recoverLeakedWifiCli(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        val netSelectionLocked = prefs.getBoolean(KEY_WIFI_NETWORK_SELECTION_LOCKED, false)
+        val hasIpreach = prefs.contains(KEY_IPREACH_PREV_ENABLED)
+        if (!netSelectionLocked && !hasIpreach) return
+
+        val cmds = mutableListOf<String>()
+        if (netSelectionLocked) {
+            cmds.add("cmd wifi set-network-selection-config enabled enabled -a 0")
+        }
+        if (hasIpreach && prefs.getBoolean(KEY_IPREACH_PREV_ENABLED, true)) {
+            cmds.add("cmd wifi set-ipreach-disconnect enabled")
+        }
+        if (cmds.isNotEmpty()) {
+            ShellUtils.runCommand(context, cmds.joinToString(" && ")) { success ->
+                if (success) {
+                    prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).remove(KEY_IPREACH_PREV_ENABLED).apply()
+                }
+            }
+        } else {
+            prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).remove(KEY_IPREACH_PREV_ENABLED).apply()
+        }
+    }
+
+    fun recoverLeakedAutoSync(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.contains(KEY_AUTO_SYNC_PREV)) return
+        val prevSync = prefs.getBoolean(KEY_AUTO_SYNC_PREV, true)
+        runCatching {
+            ContentResolver.setMasterSyncAutomatically(prevSync)
+        }
+        prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
+    }
+
+    fun recoverLeakedAirSync(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean(KEY_AIRSYNC_PAUSED, false)) return
+        resumeAirSync(context)
+    }
+
     fun init(context: Context) {
         DNDManager.recoverLeakedDndState(context)
         SystemSettingSnapshotManager.restoreAllLeaked(
@@ -255,6 +318,10 @@ object GameModeManager {
         )
         recoverLeakedBackGestureLock(context)
         recoverLeakedDisplayMode(context)
+        recoverLeakedGameIntervention(context)
+        recoverLeakedWifiCli(context)
+        recoverLeakedAutoSync(context)
+        recoverLeakedAirSync(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -420,20 +487,7 @@ object GameModeManager {
             }
 
             // 8. Game Manager intervention
-            val mode = profile.interventionMode
-            val modeName = when (mode) {
-                1 -> "standard"
-                3 -> "battery"
-                else -> "performance"
-            }
-            val fps = profile.fpsOverride
-            val qPkg = shellQuote(packageName)
-            val gameCmd = if (fps > 0) {
-                "cmd game set --downscale disable --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
-            } else {
-                "cmd game set --downscale disable --mode $mode $qPkg && cmd game mode $modeName $qPkg"
-            }
-            ShellUtils.runCommand(context, gameCmd)
+            applyGameIntervention(context, packageName, profile.interventionMode, profile.fpsOverride)
             didApplyGameIntervention = true
 
             // 9. Wi-Fi Latency Stabilization & Dual WifiLocks
@@ -472,10 +526,17 @@ object GameModeManager {
                         wifiSettings.addAll(ManagedSettingsRegistry.WIFI_LOCK_SUFFICIENCY_GROUP)
                         wifiTailCmds.add("cmd wifi set-network-selection-config enabled enabled -a 0")
                         didLockWifiNetworkSelection = true
+                        getPrefs(context).edit().putBoolean(KEY_WIFI_NETWORK_SELECTION_LOCKED, true).apply()
                     }
 
                     // 9d. Prevent ARP disconnects
                     if (profile.wifiPreventArp) {
+                        val prefs = getPrefs(context)
+                        if (!prefs.contains(KEY_IPREACH_PREV_ENABLED)) {
+                            val out = ShellUtils.runCommandWithOutput(context, "cmd wifi get-ipreach-disconnect")
+                            val prevEnabled = out == null || !out.contains("false", ignoreCase = true)
+                            prefs.edit().putBoolean(KEY_IPREACH_PREV_ENABLED, prevEnabled).apply()
+                        }
                         wifiTailCmds.add("cmd wifi set-ipreach-disconnect disabled")
                         didDisableIpReachDisconnect = true
                     }
@@ -591,6 +652,10 @@ object GameModeManager {
                 try {
                     val sync = ContentResolver.getMasterSyncAutomatically()
                     if (snapshottedAutoSync == null) snapshottedAutoSync = sync
+                    val prefs = getPrefs(context)
+                    if (!prefs.contains(KEY_AUTO_SYNC_PREV)) {
+                        prefs.edit().putBoolean(KEY_AUTO_SYNC_PREV, sync).apply()
+                    }
                     if (sync) ContentResolver.setMasterSyncAutomatically(false)
                 } catch (e: SecurityException) {
                     Log.w(TAG, "SecurityException pausing auto-sync", e)
@@ -613,16 +678,36 @@ object GameModeManager {
     }
 
     fun applyGameIntervention(context: Context, packageName: String, mode: Int, fps: Int = 0) {
+        val prefs = getPrefs(context)
+        val prevPkg = prefs.getString(KEY_INTERVENED_GAME_PKG, null)
+        val resetOldCmd = if (prevPkg != null && prevPkg != packageName) {
+            val prevModeOld = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
+            val qOld = shellQuote(prevPkg)
+            "cmd game reset $qOld && cmd game mode $prevModeOld $qOld && "
+        } else {
+            ""
+        }
+        val qPkg = shellQuote(packageName)
+        if (prevPkg != packageName) {
+            val modesOut = ShellUtils.runCommandWithOutput(context, "cmd game list-modes $qPkg")
+            val parsedPrev = modesOut?.let {
+                Regex("""current mode:\s*([a-zA-Z0-9_]+)""").find(it)?.groupValues?.getOrNull(1)
+            } ?: "standard"
+            prefs.edit()
+                .putString(KEY_INTERVENED_GAME_PKG, packageName)
+                .putString(KEY_INTERVENED_GAME_PREV_MODE, parsedPrev)
+                .apply()
+        }
+
         val modeName = when (mode) {
             1 -> "standard"
             3 -> "battery"
             else -> "performance"
         }
-        val qPkg = shellQuote(packageName)
         val gameCmd = if (fps > 0) {
-            "cmd game set --downscale disable --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
+            "${resetOldCmd}cmd game set --downscale disable --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         } else {
-            "cmd game set --downscale disable --mode $mode $qPkg && cmd game mode $modeName $qPkg"
+            "${resetOldCmd}cmd game set --downscale disable --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         }
         ShellUtils.runCommand(context, gameCmd)
     }
@@ -750,9 +835,16 @@ object GameModeManager {
             }
 
             // 1. Reset Game Manager intervention
-            if (didApplyGameIntervention) {
-                val qPkg = shellQuote(gamePackage)
-                ShellUtils.runCommand(context, "cmd game reset $qPkg && cmd game mode standard $qPkg")
+            if (didApplyGameIntervention || getPrefs(context).contains(KEY_INTERVENED_GAME_PKG)) {
+                val prefs = getPrefs(context)
+                val pkgToReset = prefs.getString(KEY_INTERVENED_GAME_PKG, gamePackage) ?: gamePackage
+                val prevMode = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
+                val qPkg = shellQuote(pkgToReset)
+                ShellUtils.runCommand(context, "cmd game reset $qPkg && cmd game mode $prevMode $qPkg") { success ->
+                    if (success) {
+                        prefs.edit().remove(KEY_INTERVENED_GAME_PKG).remove(KEY_INTERVENED_GAME_PREV_MODE).apply()
+                    }
+                }
                 didApplyGameIntervention = false
             }
 
@@ -825,43 +917,55 @@ object GameModeManager {
             notifiedBattery5 = false
 
             // 6. Restore all snapshotted Settings.* keys (including any toggled live mid-game)
+            val prefs = getPrefs(context)
             val activeIds = SystemSettingSnapshotManager.getActiveIds(context)
             val snapshottedValues = activeIds.associateWith { id ->
                 SystemSettingSnapshotManager.getSnapshottedValue(context, id) ?: SystemSettingSnapshotManager.UNSET_SENTINEL
             }
+            val shouldRestoreNetSelection = didLockWifiNetworkSelection || prefs.getBoolean(KEY_WIFI_NETWORK_SELECTION_LOCKED, false)
+            val shouldRestoreIpreach = didDisableIpReachDisconnect && prefs.getBoolean(KEY_IPREACH_PREV_ENABLED, true)
+            val clearIpreachPref = didDisableIpReachDisconnect || prefs.contains(KEY_IPREACH_PREV_ENABLED)
             val extraTailCmds = buildList {
                 addAll(buildRestoreTailCommands(snapshottedValues))
-                if (didLockWifiNetworkSelection) {
+                if (shouldRestoreNetSelection) {
                     add("cmd wifi set-network-selection-config enabled enabled -a 0")
                     didLockWifiNetworkSelection = false
                 }
-                if (didDisableIpReachDisconnect) {
+                if (shouldRestoreIpreach) {
                     add("cmd wifi set-ipreach-disconnect enabled")
-                    didDisableIpReachDisconnect = false
                 }
+                didDisableIpReachDisconnect = false
             }
             SystemSettingSnapshotManager.restore(
                 context = context,
                 ids = activeIds,
                 extraTailCommands = extraTailCmds,
             )
+            if (shouldRestoreNetSelection || clearIpreachPref) {
+                prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).remove(KEY_IPREACH_PREV_ENABLED).apply()
+            }
 
             // Fallback if back gesture was stuck at -1 without a snapshot
             restoreBackGestureLock(context)
 
             // 10. Restore Master Auto-Sync
-            snapshottedAutoSync?.let { wasActive ->
-                if (wasActive) {
-                    try {
-                        ContentResolver.setMasterSyncAutomatically(true)
-                        Log.d(TAG, "Master auto-sync restored")
-                    } catch (e: SecurityException) {
-                        Log.w(TAG, "SecurityException restoring auto-sync", e)
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Failed to restore auto-sync", e)
+            val hasPersistedSync = prefs.contains(KEY_AUTO_SYNC_PREV)
+            val targetSync = snapshottedAutoSync ?: if (hasPersistedSync) prefs.getBoolean(KEY_AUTO_SYNC_PREV, true) else null
+            targetSync?.let { wasActive ->
+                try {
+                    if (ContentResolver.getMasterSyncAutomatically() != wasActive) {
+                        ContentResolver.setMasterSyncAutomatically(wasActive)
+                        Log.d(TAG, "Master auto-sync restored to $wasActive")
                     }
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "SecurityException restoring auto-sync", e)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to restore auto-sync", e)
                 }
-                snapshottedAutoSync = null
+            }
+            snapshottedAutoSync = null
+            if (hasPersistedSync) {
+                prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
             }
 
             // 10b. Resume AirSync
@@ -1009,6 +1113,7 @@ object GameModeManager {
             }
             context.sendBroadcast(pauseIntent)
             didDisableAirSync = true
+            getPrefs(context).edit().putBoolean(KEY_AIRSYNC_PAUSED, true).apply()
             Log.d(TAG, "Sent AirSync pause broadcast")
         }.onFailure { e ->
             Log.e(TAG, "Failed to pause AirSync", e)
@@ -1016,7 +1121,8 @@ object GameModeManager {
     }
 
     private fun resumeAirSync(context: Context) {
-        if (!didDisableAirSync) return
+        val prefs = getPrefs(context)
+        if (!didDisableAirSync && !prefs.getBoolean(KEY_AIRSYNC_PAUSED, false)) return
         runCatching {
             val resumeIntent = Intent(AIRSYNC_ACTION_RESUME).apply {
                 setPackage(AIRSYNC_PACKAGE)
@@ -1027,6 +1133,7 @@ object GameModeManager {
             Log.e(TAG, "Failed to resume AirSync", e)
         }
         didDisableAirSync = false
+        prefs.edit().remove(KEY_AIRSYNC_PAUSED).apply()
     }
 
     // --- Live Mid-Game Overlay Tile Helpers ---
@@ -1149,6 +1256,7 @@ object GameModeManager {
     }
 
     fun setWifiLockSufficiencyLive(context: Context, enabled: Boolean) {
+        val prefs = getPrefs(context)
         if (enabled) {
             runCatching {
                 SystemSettingSnapshotManager.apply(
@@ -1157,20 +1265,39 @@ object GameModeManager {
                     extraTailCommands = listOf("cmd wifi set-network-selection-config enabled enabled -a 0"),
                 )
                 didLockWifiNetworkSelection = true
+                prefs.edit().putBoolean(KEY_WIFI_NETWORK_SELECTION_LOCKED, true).apply()
             }
         } else {
             val ids = ManagedSettingsRegistry.WIFI_LOCK_SUFFICIENCY_GROUP.map { it.id }.toSet()
-            SystemSettingSnapshotManager.restore(context = context, ids = ids)
+            SystemSettingSnapshotManager.restore(
+                context = context,
+                ids = ids,
+                extraTailCommands = listOf("cmd wifi set-network-selection-config enabled enabled -a 0"),
+            )
             didLockWifiNetworkSelection = false
+            prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).apply()
         }
     }
 
     fun setWifiPreventArpLive(context: Context, enabled: Boolean) {
+        val prefs = getPrefs(context)
         if (enabled) {
+            if (!prefs.contains(KEY_IPREACH_PREV_ENABLED)) {
+                val out = ShellUtils.runCommandWithOutput(context, "cmd wifi get-ipreach-disconnect")
+                val prevEnabled = out == null || !out.contains("false", ignoreCase = true)
+                prefs.edit().putBoolean(KEY_IPREACH_PREV_ENABLED, prevEnabled).apply()
+            }
             ShellUtils.runCommand(context, "cmd wifi set-ipreach-disconnect disabled")
             didDisableIpReachDisconnect = true
         } else {
-            ShellUtils.runCommand(context, "cmd wifi set-ipreach-disconnect enabled")
+            val prevEnabled = prefs.getBoolean(KEY_IPREACH_PREV_ENABLED, true)
+            if (prevEnabled) {
+                ShellUtils.runCommand(context, "cmd wifi set-ipreach-disconnect enabled") { success ->
+                    if (success) prefs.edit().remove(KEY_IPREACH_PREV_ENABLED).apply()
+                }
+            } else {
+                prefs.edit().remove(KEY_IPREACH_PREV_ENABLED).apply()
+            }
             didDisableIpReachDisconnect = false
         }
     }
@@ -1185,14 +1312,25 @@ object GameModeManager {
 
     fun setPauseAutoSyncLive(context: Context, enabled: Boolean) {
         runCatching {
+            val prefs = getPrefs(context)
             if (enabled) {
                 val sync = ContentResolver.getMasterSyncAutomatically()
                 if (snapshottedAutoSync == null) snapshottedAutoSync = sync
+                if (!prefs.contains(KEY_AUTO_SYNC_PREV)) {
+                    prefs.edit().putBoolean(KEY_AUTO_SYNC_PREV, sync).apply()
+                }
                 if (sync) ContentResolver.setMasterSyncAutomatically(false)
             } else {
-                val restoreTarget = snapshottedAutoSync ?: true
-                ContentResolver.setMasterSyncAutomatically(restoreTarget)
+                val restoreTarget = snapshottedAutoSync ?: if (prefs.contains(KEY_AUTO_SYNC_PREV)) {
+                    prefs.getBoolean(KEY_AUTO_SYNC_PREV, true)
+                } else {
+                    null
+                }
+                if (restoreTarget != null) {
+                    ContentResolver.setMasterSyncAutomatically(restoreTarget)
+                }
                 snapshottedAutoSync = null
+                prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
             }
         }
     }
