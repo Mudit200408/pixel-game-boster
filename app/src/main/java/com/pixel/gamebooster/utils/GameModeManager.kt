@@ -142,6 +142,8 @@ object GameModeManager {
     private const val KEY_AIRSYNC_PAUSED = "airsync_paused"
     private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
     private const val KEY_FIXED_PERF_MODE_ACTIVE = "fixed_perf_mode_active"
+    private const val KEY_NETPOLICY_PREV_RESTRICTED = "netpolicy_prev_restricted"
+    private const val KEY_NETPOLICY_ADDED_WHITELIST_UIDS = "netpolicy_added_whitelist_uids"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -390,6 +392,18 @@ object GameModeManager {
         }
     }
 
+    fun recoverLeakedNetPolicy(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED) &&
+            prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, null).isNullOrEmpty()
+        ) {
+            return
+        }
+        restoreNetPolicyRestriction(context)
+>>>>>>> 44810d5 (feat(network): restrict background network via cmd netpolicy with UID whitelist and crash recovery)
+    }
+
     private fun applyNetPolicyRestriction(context: Context, gamePackage: String) {
         val prefs = getPrefs(context)
         if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
@@ -466,6 +480,7 @@ object GameModeManager {
         }
     }
 
+    }
 >>>>>>> e40342a (feat(perf): add opt-in Fixed Performance Mode toggle under Performance mode)
     fun init(context: Context) {
         DNDManager.recoverLeakedDndState(context)
@@ -480,6 +495,7 @@ object GameModeManager {
         recoverLeakedAutoSync(context)
         recoverLeakedAirSync(context)
         recoverLeakedFixedPerformanceMode(context)
+        recoverLeakedNetPolicy(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -731,6 +747,17 @@ object GameModeManager {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed Wi-Fi stabilization", e)
                 }
+            }
+
+            // 9d-2. Restrict background network via Data Saver (opt-in)
+            if (profile.restrictBackgroundNetwork) {
+                try {
+                    applyNetPolicyRestriction(context, packageName)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed netpolicy background restriction", e)
+                }
+            } else if (getPrefs(context).contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
+                restoreNetPolicyRestriction(context)
             }
 
             // 9e. Disable Nearby device scanning (Google Play Services NearbyMediums)
@@ -1126,6 +1153,7 @@ object GameModeManager {
             if (shouldRestoreNetSelection || clearIpreachPref) {
                 prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).remove(KEY_IPREACH_PREV_ENABLED).apply()
             }
+            restoreNetPolicyRestriction(context)
 
             // Fallback if back gesture was stuck at -1 without a snapshot
             restoreBackGestureLock(context)

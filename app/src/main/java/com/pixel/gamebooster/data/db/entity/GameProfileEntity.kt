@@ -22,6 +22,7 @@ data class GameProfileEntity(
     val wifiSuppressScans: Boolean = true,
     val wifiLockSufficiency: Boolean = true,
     val wifiPreventArp: Boolean = true,
+    val restrictBackgroundNetwork: Boolean = false,
     val disableNearbyScanning: Boolean = false,
     val blockBatterySaver: Boolean = true,
     val pauseAutoSync: Boolean = true,
