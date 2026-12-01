@@ -365,68 +365,94 @@ object SystemSettingSnapshotManager {
         ids: Set<String>,
         extraHeadCommands: List<String> = emptyList(),
         extraTailCommands: List<String> = emptyList(),
-        commandRunner: (String) -> Unit = { ShellUtils.runCommand(context, it) },
+        commandRunner: ((String) -> Unit)? = null,
     ) {
         if (ids.isEmpty() && extraHeadCommands.isEmpty() && extraTailCommands.isEmpty()) return
 
         val orderedIds = orderIdsForRestore(ids)
-        val toRestore: List<Pair<ManagedSetting, String>>
-        synchronized(lock) {
+        val toRestore: List<Pair<ManagedSetting, String>> = synchronized(lock) {
             val prefs = getPrefs(context)
-            val activeIds = prefs.getStringSet(KEY_ACTIVE_IDS, null)?.toMutableSet() ?: mutableSetOf()
-            val resolved = mutableListOf<Pair<ManagedSetting, String>>()
-            var editor: SharedPreferences.Editor? = null
-
-            for (id in orderedIds) {
-                if (!activeIds.contains(id)) continue
-                val valKey = "$KEY_VAL_PREFIX$id"
-                val stored = prefs.getString(valKey, UNSET_SENTINEL) ?: UNSET_SENTINEL
-                val setting = ManagedSettingsRegistry.findById(id)
-                if (setting != null) {
-                    resolved.add(setting to stored)
-                }
-                activeIds.remove(id)
-                val ed = editor ?: prefs.edit().also { editor = it }
-                ed.remove(valKey)
+            val activeIds = prefs.getStringSet(KEY_ACTIVE_IDS, null)?.toSet().orEmpty()
+            orderedIds.mapNotNull { id ->
+                if (!activeIds.contains(id)) return@mapNotNull null
+                val stored = prefs.getString("$KEY_VAL_PREFIX$id", UNSET_SENTINEL) ?: UNSET_SENTINEL
+                val setting = ManagedSettingsRegistry.findById(id) ?: return@mapNotNull null
+                setting to stored
             }
-
-            if (editor != null) {
-                if (activeIds.isEmpty()) {
-                    editor?.remove(KEY_ACTIVE_IDS)
-                } else {
-                    editor?.putStringSet(KEY_ACTIVE_IDS, activeIds.toSet())
-                }
-                editor?.apply()
-            }
-            toRestore = resolved
         }
 
         val cr = context.contentResolver
         val restoreCmds = mutableListOf<String>()
+        val locallyClearedIds = mutableSetOf<String>()
+        val shellPendingIds = mutableSetOf<String>()
+
         for ((setting, stored) in toRestore) {
-            if (stored == UNSET_SENTINEL || setting.treatValuesAsUnset.contains(stored)) {
-                if (setting.writeLocalOnApplyRestore) {
-                    setting.namespace.writeLocal(cr, setting.key, null)
-                }
+            val isUnset = stored == UNSET_SENTINEL || setting.treatValuesAsUnset.contains(stored)
+            val localOk = if (setting.writeLocalOnApplyRestore) {
+                setting.namespace.writeLocal(cr, setting.key, if (isUnset) null else stored)
+            } else {
+                false
+            }
+            if (localOk || commandRunner != null) {
+                locallyClearedIds.add(setting.id)
+            } else {
+                shellPendingIds.add(setting.id)
+            }
+            if (isUnset) {
                 restoreCmds.add("settings delete ${setting.namespace.cliName} ${setting.key}")
             } else {
-                if (setting.writeLocalOnApplyRestore) {
-                    setting.namespace.writeLocal(cr, setting.key, stored)
-                }
                 restoreCmds.add("settings put ${setting.namespace.cliName} ${setting.key} ${formatCliValue(setting, stored)}")
             }
         }
 
+        if (locallyClearedIds.isNotEmpty()) {
+            removeSnapshotIds(context, locallyClearedIds)
+        }
+
         val allCmds = extraHeadCommands + restoreCmds + extraTailCommands
         if (allCmds.isNotEmpty()) {
-            commandRunner(allCmds.joinToString(" && "))
+            val joined = allCmds.joinToString(" && ")
+            if (commandRunner != null) {
+                commandRunner(joined)
+            } else {
+                ShellUtils.runCommand(context, joined) { success ->
+                    if (success && shellPendingIds.isNotEmpty()) {
+                        removeSnapshotIds(context, shellPendingIds)
+                    }
+                }
+            }
+        } else if (shellPendingIds.isNotEmpty()) {
+            removeSnapshotIds(context, shellPendingIds)
+        }
+    }
+
+    private fun removeSnapshotIds(context: Context, idsToRemove: Set<String>) {
+        if (idsToRemove.isEmpty()) return
+        synchronized(lock) {
+            val prefs = getPrefs(context)
+            val activeIds = prefs.getStringSet(KEY_ACTIVE_IDS, null)?.toMutableSet() ?: mutableSetOf()
+            var editor: SharedPreferences.Editor? = null
+            for (id in idsToRemove) {
+                activeIds.remove(id)
+                val valKey = "$KEY_VAL_PREFIX$id"
+                if (prefs.contains(valKey)) {
+                    editor = (editor ?: prefs.edit()).remove(valKey)
+                }
+            }
+            val ed = editor ?: prefs.edit()
+            if (activeIds.isEmpty()) {
+                ed.remove(KEY_ACTIVE_IDS)
+            } else {
+                ed.putStringSet(KEY_ACTIVE_IDS, activeIds.toSet())
+            }
+            ed.apply()
         }
     }
 
     fun restoreAllLeaked(
         context: Context,
         extraTailCommandsForIds: (Map<String, String>) -> List<String> = { emptyList() },
-        commandRunner: (String) -> Unit = { ShellUtils.runCommand(context, it) },
+        commandRunner: ((String) -> Unit)? = null,
     ) {
         migrateLegacySnapshots(context)
         if (GameModeManager.isGameModeActive) return
