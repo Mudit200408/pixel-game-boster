@@ -96,7 +96,8 @@ class AppDetectionService : Service() {
         handler.post(object : Runnable {
             override fun run() {
                 if (!isPolling) return
-                if (settingsRepository.isBoosterEnabled.value) {
+                val a11yActive = GameBoosterAccessibilityService.instance != null
+                if (!a11yActive && settingsRepository.isBoosterEnabled.value) {
                     val currentPackage = getForegroundPackage()
                     val gameApps = settingsRepository.gameApps.value
                     if (currentPackage != null && !PackageFilterUtils.isPackageIgnored(currentPackage, this@AppDetectionService, gameApps)) {
@@ -146,7 +147,7 @@ class AppDetectionService : Service() {
                         }
                     }
                 }
-                val nextDelay = if (GameBoosterAccessibilityService.instance != null) {
+                val nextDelay = if (a11yActive) {
                     POLL_INTERVAL_ACTIVE_A11Y
                 } else {
                     POLL_INTERVAL_FALLBACK
