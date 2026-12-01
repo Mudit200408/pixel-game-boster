@@ -49,6 +49,7 @@ class SettingsRepository(
         const val KEY_WIFI_SUPPRESS_SCANS = "wifi_suppress_scans"
         const val KEY_WIFI_LOCK_SUFFICIENCY = "wifi_lock_sufficiency"
         const val KEY_WIFI_PREVENT_ARP = "wifi_prevent_arp"
+        const val KEY_DISABLE_NEARBY_SCANNING = "disable_nearby_scanning"
         const val KEY_BLOCK_BATTERY_SAVER = "block_battery_saver"
         const val KEY_PAUSE_AUTO_SYNC = "pause_auto_sync"
         const val KEY_DISABLE_PRIVATE_DNS = "disable_private_dns"
@@ -122,6 +123,7 @@ class SettingsRepository(
     val isWifiSuppressScans = MutableStateFlow(prefs.getBoolean(KEY_WIFI_SUPPRESS_SCANS, true))
     val isWifiLockSufficiency = MutableStateFlow(prefs.getBoolean(KEY_WIFI_LOCK_SUFFICIENCY, true))
     val isWifiPreventArp = MutableStateFlow(prefs.getBoolean(KEY_WIFI_PREVENT_ARP, true))
+    val isDisableNearbyScanning = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false))
     val isBlockBatterySaver = MutableStateFlow(prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true))
     val isPauseAutoSync = MutableStateFlow(prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true))
     val isDisablePrivateDns = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true))
@@ -181,6 +183,7 @@ class SettingsRepository(
             KEY_WIFI_SUPPRESS_SCANS -> isWifiSuppressScans.value = prefs.getBoolean(KEY_WIFI_SUPPRESS_SCANS, true)
             KEY_WIFI_LOCK_SUFFICIENCY -> isWifiLockSufficiency.value = prefs.getBoolean(KEY_WIFI_LOCK_SUFFICIENCY, true)
             KEY_WIFI_PREVENT_ARP -> isWifiPreventArp.value = prefs.getBoolean(KEY_WIFI_PREVENT_ARP, true)
+            KEY_DISABLE_NEARBY_SCANNING -> isDisableNearbyScanning.value = prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false)
             KEY_BLOCK_BATTERY_SAVER -> isBlockBatterySaver.value = prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true)
             KEY_PAUSE_AUTO_SYNC -> isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
             KEY_DISABLE_PRIVATE_DNS -> isDisablePrivateDns.value = prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true)
@@ -303,6 +306,11 @@ class SettingsRepository(
     fun setWifiPreventArp(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_WIFI_PREVENT_ARP, enabled).apply()
         isWifiPreventArp.value = enabled
+    }
+
+    fun setDisableNearbyScanning(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISABLE_NEARBY_SCANNING, enabled).apply()
+        isDisableNearbyScanning.value = enabled
     }
 
     fun setBlockBatterySaver(enabled: Boolean) {
@@ -519,6 +527,7 @@ class SettingsRepository(
             wifiSuppressScans = isWifiSuppressScans.value,
             wifiLockSufficiency = isWifiLockSufficiency.value,
             wifiPreventArp = isWifiPreventArp.value,
+            disableNearbyScanning = isDisableNearbyScanning.value,
             blockBatterySaver = isBlockBatterySaver.value,
             pauseAutoSync = isPauseAutoSync.value,
             disablePrivateDns = isDisablePrivateDns.value,

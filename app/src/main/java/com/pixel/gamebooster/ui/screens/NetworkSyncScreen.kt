@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Radar
@@ -58,6 +59,7 @@ fun NetworkSyncScreen(
     val globalLockSufficiency by repo.isWifiLockSufficiency.collectAsState()
     val globalPreventArp by repo.isWifiPreventArp.collectAsState()
     val globalDisablePrivateDns by repo.isDisablePrivateDns.collectAsState()
+    val globalDisableNearbyScanning by repo.isDisableNearbyScanning.collectAsState()
     val globalPauseSync by repo.isPauseAutoSync.collectAsState()
     val globalBlockBatterySaver by repo.isBlockBatterySaver.collectAsState()
 
@@ -66,6 +68,7 @@ fun NetworkSyncScreen(
     val lockSufficiency = currentProfile?.wifiLockSufficiency ?: globalLockSufficiency
     val preventArp = currentProfile?.wifiPreventArp ?: globalPreventArp
     val disablePrivateDns = currentProfile?.disablePrivateDns ?: globalDisablePrivateDns
+    val disableNearbyScanning = currentProfile?.disableNearbyScanning ?: globalDisableNearbyScanning
     val pauseSync = currentProfile?.pauseAutoSync ?: globalPauseSync
     val blockBatterySaver = currentProfile?.blockBatterySaver ?: globalBlockBatterySaver
 
@@ -113,6 +116,7 @@ fun NetworkSyncScreen(
                         lockSufficiency = lockSufficiency,
                         preventArp = preventArp,
                         disablePrivateDns = disablePrivateDns,
+                        disableNearbyScanning = disableNearbyScanning,
                         onLowLatencyChange = {
                             if (isScoped) updateScoped { p -> p.copy(wifiLowLatency = it) }
                             else repo.setWifiLowLatency(it)
@@ -132,6 +136,10 @@ fun NetworkSyncScreen(
                         onDisablePrivateDnsChange = {
                             if (isScoped) updateScoped { p -> p.copy(disablePrivateDns = it) }
                             else repo.setDisablePrivateDns(it)
+                        },
+                        onDisableNearbyScanningChange = {
+                            if (isScoped) updateScoped { p -> p.copy(disableNearbyScanning = it) }
+                            else repo.setDisableNearbyScanning(it)
                         },
                     )
                 }
@@ -165,6 +173,7 @@ fun NetworkSyncScreen(
                 lockSufficiency = lockSufficiency,
                 preventArp = preventArp,
                 disablePrivateDns = disablePrivateDns,
+                disableNearbyScanning = disableNearbyScanning,
                 onLowLatencyChange = {
                     if (isScoped) updateScoped { p -> p.copy(wifiLowLatency = it) }
                     else repo.setWifiLowLatency(it)
@@ -184,6 +193,10 @@ fun NetworkSyncScreen(
                 onDisablePrivateDnsChange = {
                     if (isScoped) updateScoped { p -> p.copy(disablePrivateDns = it) }
                     else repo.setDisablePrivateDns(it)
+                },
+                onDisableNearbyScanningChange = {
+                    if (isScoped) updateScoped { p -> p.copy(disableNearbyScanning = it) }
+                    else repo.setDisableNearbyScanning(it)
                 },
             )
 
@@ -212,11 +225,13 @@ private fun NetworkWifiLatencySection(
     lockSufficiency: Boolean,
     preventArp: Boolean,
     disablePrivateDns: Boolean,
+    disableNearbyScanning: Boolean,
     onLowLatencyChange: (Boolean) -> Unit,
     onSuppressScansChange: (Boolean) -> Unit,
     onLockSufficiencyChange: (Boolean) -> Unit,
     onPreventArpChange: (Boolean) -> Unit,
     onDisablePrivateDnsChange: (Boolean) -> Unit,
+    onDisableNearbyScanningChange: (Boolean) -> Unit,
 ) {
     Text(
         text = stringResource(R.string.net_section_wifi_latency),
@@ -234,7 +249,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lowLatency,
             onCheckedChange = onLowLatencyChange,
             index = 0,
-            count = 5,
+            count = 6,
         )
         IconToggleItem(
             title = stringResource(R.string.net_suppress_scans_title),
@@ -244,7 +259,7 @@ private fun NetworkWifiLatencySection(
             isChecked = suppressScans,
             onCheckedChange = onSuppressScansChange,
             index = 1,
-            count = 5,
+            count = 6,
         )
         IconToggleItem(
             title = stringResource(R.string.net_lock_sufficiency_title),
@@ -254,7 +269,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lockSufficiency,
             onCheckedChange = onLockSufficiencyChange,
             index = 2,
-            count = 5,
+            count = 6,
         )
         IconToggleItem(
             title = stringResource(R.string.net_prevent_arp_title),
@@ -264,7 +279,7 @@ private fun NetworkWifiLatencySection(
             isChecked = preventArp,
             onCheckedChange = onPreventArpChange,
             index = 3,
-            count = 5,
+            count = 6,
         )
         IconToggleItem(
             title = stringResource(R.string.net_disable_private_dns_title),
@@ -274,7 +289,17 @@ private fun NetworkWifiLatencySection(
             isChecked = disablePrivateDns,
             onCheckedChange = onDisablePrivateDnsChange,
             index = 4,
-            count = 5,
+            count = 6,
+        )
+        IconToggleItem(
+            title = stringResource(R.string.net_disable_nearby_scanning_title),
+            subtitle = stringResource(R.string.net_disable_nearby_scanning_desc),
+            command = stringResource(R.string.net_disable_nearby_scanning_cmd),
+            icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
+            isChecked = disableNearbyScanning,
+            onCheckedChange = onDisableNearbyScanningChange,
+            index = 5,
+            count = 6,
         )
     }
 }

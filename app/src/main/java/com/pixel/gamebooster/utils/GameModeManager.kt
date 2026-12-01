@@ -46,6 +46,7 @@ object GameModeManager {
     private var snapshottedAutoSync: Boolean? = null
     private var snapshottedWifiScanAlwaysEnabled: Int? = null
     private var snapshottedBleScanAlwaysEnabled: Int? = null
+    private var snapshottedNearbyScanning: Int? = null
     private var snapshottedAdaptiveConnectivity: Int? = null
     private var snapshottedNetworkRecommendations: String? = null
     private var snapshottedNetworkAvoidBadWifi: String? = null
@@ -706,6 +707,24 @@ object GameModeManager {
                 }
             }
 
+            // 9e. Disable Nearby device scanning (Google Play Services NearbyMediums)
+            if (profile.disableNearbyScanning) {
+                try {
+                    if (snapshottedNearbyScanning == null) {
+                        snapshottedNearbyScanning = runCatching {
+                            Settings.Global.getInt(
+                                context.contentResolver,
+                                "nearby_scanning_enabled",
+                                1,
+                            )
+                        }.getOrDefault(1)
+                    }
+                    ShellUtils.runCommand(context, "settings put global nearby_scanning_enabled 0")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to disable nearby scanning", e)
+                }
+            }
+
             // 10. Disable Private DNS (DoT) while gaming to avoid DNS query latency stalls
             if (profile.disablePrivateDns) {
                 try {
@@ -1150,6 +1169,11 @@ object GameModeManager {
             snapshottedBleScanAlwaysEnabled?.let { prevBle ->
                 ShellUtils.runCommand(context, "settings put global ble_scan_always_enabled $prevBle")
                 snapshottedBleScanAlwaysEnabled = null
+            }
+
+            snapshottedNearbyScanning?.let { prevNearby ->
+                ShellUtils.runCommand(context, "settings put global nearby_scanning_enabled $prevNearby")
+                snapshottedNearbyScanning = null
             }
 
             snapshottedAdaptiveConnectivity?.let { prevAdaptive ->
