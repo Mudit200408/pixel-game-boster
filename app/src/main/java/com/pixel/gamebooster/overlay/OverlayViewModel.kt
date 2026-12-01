@@ -580,11 +580,13 @@ class OverlayViewModel(
 
     fun stopRecording() {
         if (com.pixel.gamebooster.recording.ScreenRecordService.isRecording.value) {
+            setDisplayState(OverlayDisplayState.COLLAPSED_PILL)
             com.pixel.gamebooster.recording.ScreenRecordService.stopRecording(context)
         }
     }
 
     fun toggleRecording() {
+        setDisplayState(OverlayDisplayState.COLLAPSED_PILL)
         if (com.pixel.gamebooster.recording.ScreenRecordService.isRecording.value) {
             com.pixel.gamebooster.recording.ScreenRecordService.stopRecording(context)
         } else {
