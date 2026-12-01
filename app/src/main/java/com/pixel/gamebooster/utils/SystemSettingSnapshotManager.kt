@@ -185,6 +185,41 @@ object ManagedSettingsRegistry {
         targetValue = "0",
     )
 
+    val SYS_MIN_REFRESH_RATE = ManagedSetting(
+        id = "sys_min_refresh_rate",
+        namespace = SettingNamespace.SYSTEM,
+        key = "min_refresh_rate",
+        targetValue = "120",
+    )
+
+    val SYS_PEAK_REFRESH_RATE = ManagedSetting(
+        id = "sys_peak_refresh_rate",
+        namespace = SettingNamespace.SYSTEM,
+        key = "peak_refresh_rate",
+        targetValue = "120",
+    )
+
+    val GLOBAL_MIN_REFRESH_RATE = ManagedSetting(
+        id = "global_min_refresh_rate",
+        namespace = SettingNamespace.GLOBAL,
+        key = "min_refresh_rate",
+        targetValue = "120",
+    )
+
+    val GLOBAL_PEAK_REFRESH_RATE = ManagedSetting(
+        id = "global_peak_refresh_rate",
+        namespace = SettingNamespace.GLOBAL,
+        key = "peak_refresh_rate",
+        targetValue = "120",
+    )
+
+    val REFRESH_RATE_GROUP = listOf(
+        SYS_MIN_REFRESH_RATE,
+        SYS_PEAK_REFRESH_RATE,
+        GLOBAL_MIN_REFRESH_RATE,
+        GLOBAL_PEAK_REFRESH_RATE,
+    )
+
     val BACK_GESTURE_GROUP = listOf(BACK_SCALE_LEFT, BACK_SCALE_RIGHT)
     val WIFI_LOW_LATENCY_GROUP = listOf(WIFI_POWER_SAVE)
     val WIFI_SUPPRESS_SCANS_GROUP = listOf(
@@ -222,6 +257,10 @@ object ManagedSettingsRegistry {
         PRIVATE_DNS_MODE,
         LOW_POWER_TRIGGER_LEVEL,
         LOW_POWER,
+        SYS_MIN_REFRESH_RATE,
+        SYS_PEAK_REFRESH_RATE,
+        GLOBAL_MIN_REFRESH_RATE,
+        GLOBAL_PEAK_REFRESH_RATE,
     )
 
     private val byId: Map<String, ManagedSetting> = ALL.associateBy { it.id }

@@ -470,7 +470,7 @@ class OverlayViewModel(
                 RefreshRateUtils.applyFixedRefreshRate(context, 120f)
                 RefreshRateUtils.lockPreferredDisplayMode(context, 120)
             } else {
-                RefreshRateUtils.resetPreferredDisplayMode(context)
+                RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = true)
             }
             updatePersistedProfile { it.copy(lockRefreshRate = targetLock) }
         }
