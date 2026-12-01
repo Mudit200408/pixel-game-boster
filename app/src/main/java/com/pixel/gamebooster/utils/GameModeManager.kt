@@ -430,14 +430,15 @@ object GameModeManager {
     }
 
     private fun applyThermalAwareRefreshRate(context: Context, thermalStatus: Int) {
-        val targetHz = thermalStatusToTargetHz(thermalStatus)
+        val desiredHz = thermalStatusToTargetHz(thermalStatus)
+        val targetHz = RefreshRateUtils.resolveSupportedRefreshRate(context, desiredHz)
         if (targetHz == lastThermalRefreshTargetHz && didLockDisplayPreferredMode) return
         lastThermalRefreshTargetHz = targetHz
         RefreshRateUtils.applyFixedRefreshRate(context, targetHz.toFloat())
         RefreshRateUtils.lockPreferredDisplayMode(context, targetHz)
         didLockDisplayPreferredMode = true
         persistDisplayModeSnapshot(context)
-        Log.d(TAG, "Applied thermal-aware refresh rate: ${targetHz}Hz (thermalStatus=$thermalStatus)")
+        Log.d(TAG, "Applied thermal-aware refresh rate: ${targetHz}Hz (desired=${desiredHz}Hz, thermalStatus=$thermalStatus)")
     }
 
     private fun unregisterThermalListener(context: Context) {
@@ -678,11 +679,20 @@ object GameModeManager {
                 restoreBackGestureLock(context)
             }
 
-            // 3. Thermal-Aware Refresh Rate (120/90/60Hz) & Preferred Mode
+            // 3. Refresh Rate Lock (120Hz or Thermal-Aware 120/90/60Hz with device-supported fallback)
             if (profile.lockRefreshRate) {
                 try {
-                    val thermalStatus = currentThermalStatus(context)
-                    applyThermalAwareRefreshRate(context, thermalStatus)
+                    if (profile.thermalRefreshStepping) {
+                        val thermalStatus = currentThermalStatus(context)
+                        applyThermalAwareRefreshRate(context, thermalStatus)
+                    } else {
+                        val maxSupportedHz = RefreshRateUtils.resolveSupportedRefreshRate(context, 120)
+                        lastThermalRefreshTargetHz = maxSupportedHz
+                        RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
+                        RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
+                        didLockDisplayPreferredMode = true
+                        persistDisplayModeSnapshot(context)
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate lock", e)
                 }
@@ -697,11 +707,15 @@ object GameModeManager {
                 }
             }
             val fixedPerfRequested = profile.interventionMode == 2
-            registerThermalListener(
-                context = context,
-                lockRefreshRate = profile.lockRefreshRate,
-                fixedPerfRequested = fixedPerfRequested,
-            )
+            if (profile.thermalRefreshStepping) {
+                registerThermalListener(
+                    context = context,
+                    lockRefreshRate = profile.lockRefreshRate,
+                    fixedPerfRequested = fixedPerfRequested,
+                )
+            } else {
+                unregisterThermalListener(context)
+            }
 
             // 4. Memory Purge
             if (profile.boostRam) {

@@ -100,6 +100,9 @@
     <string name="perf_force_120hz_title">Force 120Hz Physical Display Mode</string>
     <string name="perf_force_120hz_desc">Locks your screen to 120Hz to stop sudden frame drops.</string>
     <string name="perf_force_120hz_cmd" translatable="false">cmd display set-user-preferred-display-mode &lt;W&gt; &lt;H&gt; 120 0</string>
+    <string name="perf_thermal_stepping_title">Thermal Refresh Stepping</string>
+    <string name="perf_thermal_stepping_desc">Steps refresh rate down on heat (120→90→60Hz, using supported modes). Off by default for max performance.</string>
+    <string name="perf_thermal_stepping_cmd" translatable="false">PowerManager.OnThermalStatusChangedListener</string>
     <string name="perf_section_memory_kernel">Memory</string>
     <string name="perf_purge_ram_title">Purge RAM &amp; ZRAM</string>
     <string name="perf_purge_ram_desc">Clears background apps from RAM to free up memory.</string>

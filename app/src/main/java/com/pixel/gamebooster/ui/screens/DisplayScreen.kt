@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,10 +49,12 @@ fun DisplayScreen(
     val currentProfile = currentProfileState?.value
 
     val globalLockRefresh by repo.isLockRefreshRate.collectAsState()
+    val globalThermalStepping by repo.isThermalRefreshStepping.collectAsState()
     val globalDisableBrightness by repo.isDisableAutoBrightness.collectAsState()
     val globalLockBackGesture by repo.isLockBackGesture.collectAsState()
 
     val lockRefresh = currentProfile?.lockRefreshRate ?: globalLockRefresh
+    val thermalStepping = currentProfile?.thermalRefreshStepping ?: globalThermalStepping
     val disableBrightness = currentProfile?.disableAutoBrightness ?: globalDisableBrightness
     val lockBackGesture = currentProfile?.lockBackGesture ?: globalLockBackGesture
 
@@ -85,11 +88,16 @@ fun DisplayScreen(
         // Display & Refresh section
         DisplayRefreshSection(
             lockRefresh = lockRefresh,
+            thermalStepping = thermalStepping,
             disableBrightness = disableBrightness,
             lockBackGesture = lockBackGesture,
             onLockRefreshChange = {
                 if (isScoped) updateScoped { p -> p.copy(lockRefreshRate = it) }
                 else repo.setLockRefreshRate(it)
+            },
+            onThermalSteppingChange = {
+                if (isScoped) updateScoped { p -> p.copy(thermalRefreshStepping = it) }
+                else repo.setThermalRefreshStepping(it)
             },
             onDisableBrightnessChange = {
                 if (isScoped) updateScoped { p -> p.copy(disableAutoBrightness = it) }
@@ -124,9 +132,11 @@ fun DisplayScreen(
 @Composable
 private fun DisplayRefreshSection(
     lockRefresh: Boolean,
+    thermalStepping: Boolean,
     disableBrightness: Boolean,
     lockBackGesture: Boolean,
     onLockRefreshChange: (Boolean) -> Unit,
+    onThermalSteppingChange: (Boolean) -> Unit,
     onDisableBrightnessChange: (Boolean) -> Unit,
     onLockBackGestureChange: (Boolean) -> Unit,
 ) {
@@ -146,7 +156,18 @@ private fun DisplayRefreshSection(
             isChecked = lockRefresh,
             onCheckedChange = onLockRefreshChange,
             index = 0,
-            count = 2,
+            count = 3,
+        )
+        IconToggleItem(
+            title = stringResource(R.string.perf_thermal_stepping_title),
+            subtitle = stringResource(R.string.perf_thermal_stepping_desc),
+            command = stringResource(R.string.perf_thermal_stepping_cmd),
+            icon = Icons.Rounded.Thermostat,
+            isChecked = thermalStepping,
+            onCheckedChange = onThermalSteppingChange,
+            enabled = lockRefresh,
+            index = 1,
+            count = 3,
         )
           IconToggleItem(
             title = stringResource(R.string.perf_disable_auto_brightness_title),
@@ -155,8 +176,8 @@ private fun DisplayRefreshSection(
             icon = Icons.Rounded.BrightnessAuto,
             isChecked = disableBrightness,
             onCheckedChange = onDisableBrightnessChange,
-            index = 1,
-            count = 2,
+            index = 2,
+            count = 3,
         )
     }
 
