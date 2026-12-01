@@ -25,12 +25,13 @@ object RefreshRateUtils {
     }
 
     fun applyFixedRefreshRate(context: Context, rate: Float = 120f) {
-        val formatted = rate.toInt().toString()
-        val cmd = "settings put system min_refresh_rate $formatted && " +
-            "settings put system peak_refresh_rate $formatted && " +
-            "settings put global min_refresh_rate $formatted && " +
-            "settings put global peak_refresh_rate $formatted"
-        ShellUtils.runCommand(context, cmd)
+        val formatted = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString()
+        val overrides = ManagedSettingsRegistry.REFRESH_RATE_GROUP.associate { it.id to formatted }
+        SystemSettingSnapshotManager.apply(
+            context = context,
+            settings = ManagedSettingsRegistry.REFRESH_RATE_GROUP,
+            overrides = overrides,
+        )
     }
 
     fun lockPreferredDisplayMode(context: Context, rate: Int = 120): Boolean {
@@ -52,19 +53,22 @@ object RefreshRateUtils {
         }
     }
 
-    fun resetPreferredDisplayMode(context: Context) {
-        ShellUtils.runCommand(context, "cmd display clear-user-preferred-display-mode 0")
+    fun resetPreferredDisplayMode(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
+        ShellUtils.runCommand(context, "cmd display clear-user-preferred-display-mode 0", onComplete)
         Log.d(TAG, "Cleared user preferred display mode")
     }
 
-    fun restoreRefreshRate(context: Context, snapshot: RefreshRateSnapshot?) {
-        val min = snapshot?.minRate?.toInt() ?: 60
-        val peak = snapshot?.peakRate?.toInt() ?: 120
-        val cmd = "settings put system min_refresh_rate $min && " +
-            "settings put system peak_refresh_rate $peak && " +
-            "settings put global min_refresh_rate $min && " +
-            "settings put global peak_refresh_rate $peak"
-        ShellUtils.runCommand(context, cmd)
-        resetPreferredDisplayMode(context)
+    fun restoreRefreshRate(context: Context, includePreferredDisplayReset: Boolean = true) {
+        val ids = ManagedSettingsRegistry.REFRESH_RATE_GROUP.map { it.id }.toSet()
+        val extraTail = if (includePreferredDisplayReset) {
+            listOf("cmd display clear-user-preferred-display-mode 0")
+        } else {
+            emptyList()
+        }
+        SystemSettingSnapshotManager.restore(
+            context = context,
+            ids = ids,
+            extraTailCommands = extraTail,
+        )
     }
 }

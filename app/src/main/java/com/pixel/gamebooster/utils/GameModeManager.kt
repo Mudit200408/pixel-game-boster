@@ -40,7 +40,6 @@ object GameModeManager {
     var activeGamePackage: String? = null
         private set
 
-    private var snapshottedRefreshRate: RefreshRateUtils.RefreshRateSnapshot? = null
     private var snapshottedAutoSync: Boolean? = null
 
     @Volatile
@@ -212,9 +211,8 @@ object GameModeManager {
         val prefs = getPrefs(context)
         if (prefs.getBoolean(KEY_DISPLAY_MODE_LOCKED, false) && !isGameModeActive) {
             Log.w(TAG, "Detected dangling display preferred mode lock. Recovering...")
-            scope.launch {
-                RefreshRateUtils.resetPreferredDisplayMode(context)
-                clearDisplayModeSnapshot(context)
+            RefreshRateUtils.resetPreferredDisplayMode(context) { success ->
+                if (success) clearDisplayModeSnapshot(context)
             }
         }
     }
@@ -360,9 +358,6 @@ object GameModeManager {
             // 3. Fixed 120Hz Refresh Rate & Preferred Mode
             if (profile.lockRefreshRate) {
                 try {
-                    if (snapshottedRefreshRate == null) {
-                        snapshottedRefreshRate = RefreshRateUtils.getCurrentSnapshot(context)
-                    }
                     RefreshRateUtils.applyFixedRefreshRate(context, 120f)
                     RefreshRateUtils.lockPreferredDisplayMode(context, 120)
                     didLockDisplayPreferredMode = true
@@ -370,15 +365,11 @@ object GameModeManager {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate lock", e)
                 }
-            } else if (didLockDisplayPreferredMode || snapshottedRefreshRate != null) {
+            } else if (didLockDisplayPreferredMode || ManagedSettingsRegistry.REFRESH_RATE_GROUP.any { SystemSettingSnapshotManager.isSnapshotted(context, it.id) }) {
                 try {
-                    if (didLockDisplayPreferredMode) {
-                        RefreshRateUtils.resetPreferredDisplayMode(context)
-                        didLockDisplayPreferredMode = false
-                        clearDisplayModeSnapshot(context)
-                    }
-                    RefreshRateUtils.restoreRefreshRate(context, snapshottedRefreshRate)
-                    snapshottedRefreshRate = null
+                    RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = didLockDisplayPreferredMode)
+                    didLockDisplayPreferredMode = false
+                    clearDisplayModeSnapshot(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate unlock on game switch", e)
                 }
@@ -800,14 +791,15 @@ object GameModeManager {
             }
             clearSuspendedPackagesSnapshot(context)
 
-            // 4. Restore Display Refresh Rate & Mode
+            // 4. Restore Display Preferred Mode (refresh rate Settings.* keys are restored in step 6 below)
             if (didLockDisplayPreferredMode) {
-                RefreshRateUtils.resetPreferredDisplayMode(context)
+                RefreshRateUtils.resetPreferredDisplayMode(context) { success ->
+                    if (success) clearDisplayModeSnapshot(context)
+                }
                 didLockDisplayPreferredMode = false
+            } else {
+                clearDisplayModeSnapshot(context)
             }
-            clearDisplayModeSnapshot(context)
-            RefreshRateUtils.restoreRefreshRate(context, snapshottedRefreshRate)
-            snapshottedRefreshRate = null
 
             // 5. Release Wi-Fi Locks & Unregister Battery Saver Receiver
             wifiHighPerfLock?.let {
