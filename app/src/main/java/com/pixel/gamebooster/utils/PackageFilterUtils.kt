@@ -46,13 +46,16 @@ object PackageFilterUtils {
         "android.service.games",
     )
 
+    private data class CachedValue<T>(
+        val value: T,
+        val timestampMs: Long,
+    )
+
     // Cached set of enabled IMEs (5-second TTL to avoid repeated IPC binder calls)
-    @Volatile private var cachedImePackages: Set<String>? = null
-    @Volatile private var cachedImeTimestamp: Long = 0L
+    @Volatile private var imePackagesCache: CachedValue<Set<String>>? = null
 
     // Cached audio mode (100ms TTL to avoid repeated IPC binder calls)
-    @Volatile private var cachedAudioMode: Int = AudioManager.MODE_NORMAL
-    @Volatile private var cachedAudioModeTimestamp: Long = 0L
+    @Volatile private var audioModeCache: CachedValue<Int>? = null
 
     fun isPackageIgnored(
         packageName: String?,
@@ -69,16 +72,16 @@ object PackageFilterUtils {
         // Check active call state via AudioManager mode (100ms TTL cache)
         if (checkAudioMode && context != null) {
             val now = System.currentTimeMillis()
-            val audioMode = if (now - cachedAudioModeTimestamp > 100L) {
+            val cached = audioModeCache
+            val audioMode = if (cached == null || now - cached.timestampMs > 100L) {
                 runCatching {
                     (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.mode
                         ?: AudioManager.MODE_NORMAL
                 }.getOrDefault(AudioManager.MODE_NORMAL).also {
-                    cachedAudioMode = it
-                    cachedAudioModeTimestamp = now
+                    audioModeCache = CachedValue(it, now)
                 }
             } else {
-                cachedAudioMode
+                cached.value
             }
             if (audioMode == AudioManager.MODE_IN_CALL ||
                 audioMode == AudioManager.MODE_IN_COMMUNICATION ||
@@ -99,16 +102,16 @@ object PackageFilterUtils {
         // 3. Dynamic IME lookup from InputMethodManager (if context available)
         if (context != null) {
             val now = System.currentTimeMillis()
-            val imes = if (now - cachedImeTimestamp > 5000L || cachedImePackages == null) {
+            val cached = imePackagesCache
+            val imes = if (cached == null || now - cached.timestampMs > 5000L) {
                 runCatching {
                     val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                     imm?.enabledInputMethodList?.map { it.packageName }?.toSet() ?: emptySet()
                 }.getOrDefault(emptySet()).also {
-                    cachedImePackages = it
-                    cachedImeTimestamp = now
+                    imePackagesCache = CachedValue(it, now)
                 }
             } else {
-                cachedImePackages ?: emptySet()
+                cached.value
             }
             if (imes.contains(packageName)) return true
         }

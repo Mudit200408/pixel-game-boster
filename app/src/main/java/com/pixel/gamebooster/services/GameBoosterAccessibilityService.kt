@@ -13,10 +13,12 @@ import com.pixel.gamebooster.utils.PermissionHelper
 
 class GameBoosterAccessibilityService : AccessibilityService() {
     private lateinit var settingsRepository: SettingsRepository
+    @Volatile
     private var lastPackage: String? = null
 
     companion object {
         private const val TAG = "PixelGameBooster:A11y"
+        @Volatile
         var instance: GameBoosterAccessibilityService? = null
             private set
     }
@@ -60,27 +62,26 @@ class GameBoosterAccessibilityService : AccessibilityService() {
         val className = event.className?.toString() ?: ""
         if (className.contains("Toast") || className.contains("TransientNotification")) return
 
+        val eventPkg = event.packageName?.toString()
+        // Fast-path: ignore our own in-game overlay events before querying window-tree Binder IPC
+        if (eventPkg == this.packageName &&
+            GameModeManager.isGameModeActive &&
+            !className.contains("MainActivity")
+        ) {
+            return
+        }
+
         val focusedAppPackage = windows
             ?.firstOrNull { it.isFocused && it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
             ?.root?.packageName?.toString()
             ?: rootInActiveWindow?.packageName?.toString()
 
-        val eventPkg = event.packageName?.toString()
         // Ignore events from non-application overlay windows (e.g. third-party accessibility
         // overlays or our own HUD) when an application window is focused.
         val packageName = if (focusedAppPackage != null && eventPkg != focusedAppPackage) {
             focusedAppPackage
         } else {
             eventPkg ?: focusedAppPackage ?: return
-        }
-
-        // Ignore our own in-game overlay window events while Game Mode is active unless MainActivity
-        // explicitly came to the foreground.
-        if (packageName == this.packageName &&
-            GameModeManager.isGameModeActive &&
-            !className.contains("MainActivity")
-        ) {
-            return
         }
 
         val manualGames = settingsRepository.gameApps.value
