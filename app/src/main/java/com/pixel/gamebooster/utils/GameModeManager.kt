@@ -148,6 +148,7 @@ object GameModeManager {
     private const val KEY_AIRSYNC_PAUSED = "airsync_paused"
     private const val KEY_NETPOLICY_PREV_RESTRICTED = "netpolicy_prev_restricted"
     private const val KEY_NETPOLICY_ADDED_WHITELIST_UIDS = "netpolicy_added_whitelist_uids"
+    private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -179,7 +180,65 @@ object GameModeManager {
             .remove(KEY_SUSPENDED_APPS)
             .remove(KEY_SUSPENDED_SERVICES)
             .remove(KEY_RESTRICTED_BG_APPS)
+            .remove(KEY_STANDBY_BUCKETS_SNAPSHOT)
             .apply()
+    }
+
+    private fun bucketIntToName(bucket: Int): String? = when (bucket) {
+        10 -> "active"
+        20 -> "working_set"
+        30 -> "frequent"
+        40 -> "rare"
+        45 -> "restricted"
+        else -> null
+    }
+
+    private fun readStandbyBucketsSnapshot(context: Context): Map<String, Int> {
+        val raw = getPrefs(context).getStringSet(KEY_STANDBY_BUCKETS_SNAPSHOT, emptySet()).orEmpty()
+        return raw.mapNotNull { entry ->
+            val idx = entry.lastIndexOf(':')
+            if (idx <= 0 || idx >= entry.lastIndex) return@mapNotNull null
+            val pkg = entry.substring(0, idx)
+            val bucket = entry.substring(idx + 1).toIntOrNull() ?: return@mapNotNull null
+            pkg to bucket
+        }.toMap()
+    }
+
+    private fun buildStandbyBucketRestoreCommands(context: Context): List<String> {
+        return readStandbyBucketsSnapshot(context).mapNotNull { (pkg, bucket) ->
+            val name = bucketIntToName(bucket) ?: return@mapNotNull null
+            "am set-standby-bucket ${shellQuote(pkg)} $name"
+        }
+    }
+
+    private fun snapshotAndRestrictStandbyBuckets(context: Context, packages: Set<String>): List<String> {
+        if (packages.isEmpty()) return emptyList()
+        val existing = readStandbyBucketsSnapshot(context).toMutableMap()
+        val missing = packages.filter { it !in existing }
+        if (missing.isNotEmpty()) {
+            val queryCmd = missing.joinToString("; ") { pkg ->
+                val q = shellQuote(pkg)
+                "echo $q=\$(am get-standby-bucket $q 2>/dev/null)"
+            }
+            val output = ShellUtils.runCommandWithOutput(context, queryCmd)
+            output?.lineSequence()?.forEach { line ->
+                val eq = line.indexOf('=')
+                if (eq > 0) {
+                    val pkg = line.substring(0, eq).trim()
+                    val bucket = line.substring(eq + 1).trim().toIntOrNull()
+                    if (bucket != null && bucket in 10..40) {
+                        existing[pkg] = bucket
+                    }
+                }
+            }
+            if (existing.isNotEmpty()) {
+                val encoded = existing.entries.mapTo(mutableSetOf()) { (k, v) -> "$k:$v" }
+                getPrefs(context).edit().putStringSet(KEY_STANDBY_BUCKETS_SNAPSHOT, encoded).apply()
+            }
+        }
+        return existing.keys
+            .filter { it in packages }
+            .map { pkg -> "am set-standby-bucket ${shellQuote(pkg)} restricted" }
     }
 
     private fun buildRestoreTailCommands(snapshottedValues: Map<String, String>): List<String> {
@@ -233,7 +292,8 @@ object GameModeManager {
         val apps = prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet().orEmpty()
         val services = prefs.getStringSet(KEY_SUSPENDED_SERVICES, emptySet())?.toSet().orEmpty()
         val restrictedBgApps = prefs.getStringSet(KEY_RESTRICTED_BG_APPS, emptySet())?.toSet().orEmpty()
-        if ((apps.isNotEmpty() || services.isNotEmpty() || restrictedBgApps.isNotEmpty()) && !isGameModeActive) {
+        val standbyBucketRestoreCmds = buildStandbyBucketRestoreCommands(context)
+        if ((apps.isNotEmpty() || services.isNotEmpty() || restrictedBgApps.isNotEmpty() || standbyBucketRestoreCmds.isNotEmpty()) && !isGameModeActive) {
             Log.w(TAG, "Detected dangling suspended apps/services (${apps.size} apps, ${services.size} services, ${restrictedBgApps.size} bg-restricted). Recovering...")
             val cmds = mutableListOf<String>()
             apps.forEach { pkg ->
@@ -244,6 +304,7 @@ object GameModeManager {
             restrictedBgApps.forEach { pkg ->
                 cmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
             }
+            cmds.addAll(standbyBucketRestoreCmds)
             cmds.addAll(buildSystemServiceCommands(services, suspend = false))
             if (cmds.isNotEmpty()) {
                 ShellUtils.runCommand(context, cmds.joinToString("; ")) { success ->
@@ -560,15 +621,16 @@ object GameModeManager {
                 Log.d(TAG, "Suspended ${appsToSuspend.size} user background apps: $appsToSuspend")
             }
 
-            // 6b. Restrict background execution via AppOps (blocks background jobs/syncs)
+            // 6b. Restrict background execution via AppOps + Standby Bucket (blocks background jobs/syncs)
             val appsToRestrictBg = if (profile.restrictBackgroundApps) appsToSuspend else emptySet()
             activeGameRestrictedBgApps = appsToRestrictBg
             if (appsToRestrictBg.isNotEmpty()) {
-                val restrictBgCmd = appsToRestrictBg.joinToString("; ") { pkg ->
+                val appOpsCmds = appsToRestrictBg.map { pkg ->
                     "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND ignore"
                 }
-                ShellUtils.runCommand(context, restrictBgCmd)
-                Log.d(TAG, "Restricted background execution for ${appsToRestrictBg.size} apps")
+                val standbyCmds = snapshotAndRestrictStandbyBuckets(context, appsToRestrictBg)
+                ShellUtils.runCommand(context, (appOpsCmds + standbyCmds).joinToString("; "))
+                Log.d(TAG, "Restricted background execution & standby buckets for ${appsToRestrictBg.size} apps")
             }
 
             // 7. Freeze system services (skip services already disabled before launch)
@@ -983,6 +1045,7 @@ object GameModeManager {
             restrictedBg.forEach { pkg ->
                 pkgRestoreCmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
             }
+            pkgRestoreCmds.addAll(buildStandbyBucketRestoreCommands(context))
             pkgRestoreCmds.addAll(buildSystemServiceCommands(servicesToRestore, suspend = false))
 
             activeGameSuspendedApps = emptySet()
@@ -1519,6 +1582,7 @@ object GameModeManager {
             toAllowBg.forEach { pkg ->
                 cmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
             }
+            cmds.addAll(buildStandbyBucketRestoreCommands(context))
             cmds.addAll(buildSystemServiceCommands(servicesToRestore, suspend = false))
             activeGameSuspendedApps = emptySet()
             activeGameRestrictedBgApps = emptySet()
