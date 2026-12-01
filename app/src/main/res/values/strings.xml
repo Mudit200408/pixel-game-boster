@@ -156,6 +156,9 @@
     <string name="net_disable_private_dns_title">Private DNS Latency Bypass</string>
     <string name="net_disable_private_dns_desc">Turns off Private DNS while gaming to reduce network lag.</string>
     <string name="net_disable_private_dns_cmd" translatable="false">settings put global private_dns_mode off</string>
+    <string name="net_disable_nearby_scanning_title">Disable Nearby Scanning</string>
+    <string name="net_disable_nearby_scanning_desc">Stops Nearby device scanning while gaming to reduce background radio and Play Services wakeups.</string>
+    <string name="net_disable_nearby_scanning_cmd" translatable="false">settings put global nearby_scanning_enabled 0</string>
     <string name="net_section_sync">Background Sync</string>
     <string name="net_section_power">Power</string>
     <string name="net_pause_sync_title">Pause Master Auto-Sync</string>
