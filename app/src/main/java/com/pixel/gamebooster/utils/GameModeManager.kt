@@ -54,8 +54,6 @@ object GameModeManager {
     private var didLockWifiNetworkSelection = false
     private var didDisableIpReachDisconnect = false
     private var didDisableAirSync = false
-    private var lastThermalRefreshTargetHz: Int = 0
-    private var thermalStatusListener: PowerManager.OnThermalStatusChangedListener? = null
 
     private var activeGameSuspendedApps: Set<String> = emptySet()
     private var activeGameRestrictedBgApps: Set<String> = emptySet()
@@ -412,80 +410,6 @@ object GameModeManager {
         }
     }
 
-    private fun currentThermalStatus(context: Context): Int {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
-        return runCatching {
-            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-            pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
-        }.getOrDefault(0)
-    }
-
-    private fun thermalStatusToTargetHz(status: Int): Int {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 120
-        return when {
-            status >= PowerManager.THERMAL_STATUS_SEVERE -> 60
-            status == PowerManager.THERMAL_STATUS_MODERATE -> 90
-            else -> 120
-        }
-    }
-
-    private fun applyThermalAwareRefreshRate(context: Context, thermalStatus: Int) {
-        val desiredHz = thermalStatusToTargetHz(thermalStatus)
-        val targetHz = RefreshRateUtils.resolveSupportedRefreshRate(context, desiredHz)
-        if (targetHz == lastThermalRefreshTargetHz && didLockDisplayPreferredMode) return
-        lastThermalRefreshTargetHz = targetHz
-        RefreshRateUtils.applyFixedRefreshRate(context, targetHz.toFloat())
-        RefreshRateUtils.lockPreferredDisplayMode(context, targetHz)
-        didLockDisplayPreferredMode = true
-        persistDisplayModeSnapshot(context)
-        Log.d(TAG, "Applied thermal-aware refresh rate: ${targetHz}Hz (desired=${desiredHz}Hz, thermalStatus=$thermalStatus)")
-    }
-
-    private fun unregisterThermalListener(context: Context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            thermalStatusListener?.let { listener ->
-                runCatching {
-                    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    pm?.removeThermalStatusListener(listener)
-                }
-            }
-        }
-        thermalStatusListener = null
-        lastThermalRefreshTargetHz = 0
-    }
-
-    private fun registerThermalListener(
-        context: Context,
-        lockRefreshRate: Boolean,
-        fixedPerfRequested: Boolean,
-    ) {
-        unregisterThermalListener(context)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
-        if (!lockRefreshRate && !fixedPerfRequested) return
-        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
-        val appContext = context.applicationContext
-        val listener = PowerManager.OnThermalStatusChangedListener { status ->
-            if (!isGameModeActive) return@OnThermalStatusChangedListener
-            scope.launch {
-                if (lockRefreshRate) {
-                    runCatching { applyThermalAwareRefreshRate(appContext, status) }
-                }
-                if (fixedPerfRequested) {
-                    if (status >= PowerManager.THERMAL_STATUS_SEVERE && didEnableFixedPerformanceMode) {
-                        Log.w(TAG, "Thermal status=$status >= SEVERE; stepping down fixed performance mode")
-                        setFixedPerformanceMode(appContext, enabled = false)
-                    } else if (status <= PowerManager.THERMAL_STATUS_LIGHT && !didEnableFixedPerformanceMode) {
-                        setFixedPerformanceMode(appContext, enabled = true)
-                    }
-                }
-            }
-        }
-        runCatching {
-            pm.addThermalStatusListener(listener)
-            thermalStatusListener = listener
-        }
-    }
-
     private fun applyNetPolicyRestriction(context: Context, gamePackage: String) {
         val prefs = getPrefs(context)
         if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
@@ -679,20 +603,14 @@ object GameModeManager {
                 restoreBackGestureLock(context)
             }
 
-            // 3. Refresh Rate Lock (120Hz or Thermal-Aware 120/90/60Hz with device-supported fallback)
+            // 3. Refresh Rate Lock (highest supported refresh rate up to 120Hz)
             if (profile.lockRefreshRate) {
                 try {
-                    if (profile.thermalRefreshStepping) {
-                        val thermalStatus = currentThermalStatus(context)
-                        applyThermalAwareRefreshRate(context, thermalStatus)
-                    } else {
-                        val maxSupportedHz = RefreshRateUtils.resolveSupportedRefreshRate(context, 120)
-                        lastThermalRefreshTargetHz = maxSupportedHz
-                        RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
-                        RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
-                        didLockDisplayPreferredMode = true
-                        persistDisplayModeSnapshot(context)
-                    }
+                    val maxSupportedHz = RefreshRateUtils.resolveSupportedRefreshRate(context, 120)
+                    RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
+                    RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
+                    didLockDisplayPreferredMode = true
+                    persistDisplayModeSnapshot(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate lock", e)
                 }
@@ -700,21 +618,10 @@ object GameModeManager {
                 try {
                     RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = didLockDisplayPreferredMode)
                     didLockDisplayPreferredMode = false
-                    lastThermalRefreshTargetHz = 0
                     clearDisplayModeSnapshot(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate unlock on game switch", e)
                 }
-            }
-            val fixedPerfRequested = profile.interventionMode == 2
-            if (profile.thermalRefreshStepping) {
-                registerThermalListener(
-                    context = context,
-                    lockRefreshRate = profile.lockRefreshRate,
-                    fixedPerfRequested = fixedPerfRequested,
-                )
-            } else {
-                unregisterThermalListener(context)
             }
 
             // 4. Memory Purge
@@ -771,13 +678,11 @@ object GameModeManager {
                 ShellUtils.runCommand(context, sysCmds.joinToString("; "))
             }
 
-            // 8. Game Manager intervention + Fixed Performance Mode
+            // 8. Game Manager intervention + Fixed Performance Mode (opt-in under Performance mode)
             applyGameIntervention(context, packageName, profile.interventionMode, profile.fpsOverride)
             didApplyGameIntervention = true
-            val thermalStatusNow = currentThermalStatus(context)
-            val allowFixedPerfNow = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
-                thermalStatusNow < PowerManager.THERMAL_STATUS_SEVERE
-            if (fixedPerfRequested && allowFixedPerfNow) {
+            val fixedPerfRequested = profile.interventionMode == 2 && profile.fixedPerformanceMode
+            if (fixedPerfRequested) {
                 setFixedPerformanceMode(context, enabled = true)
             } else if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
                 setFixedPerformanceMode(context, enabled = false)
@@ -1142,7 +1047,6 @@ object GameModeManager {
             }
 
             // 1. Reset Game Manager intervention & Fixed Performance Mode
-            unregisterThermalListener(context)
             if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
                 setFixedPerformanceMode(context, enabled = false)
             }

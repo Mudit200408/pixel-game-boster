@@ -10,7 +10,7 @@ data class GameProfileEntity(
     val customized: Boolean = false,
     val fpsOverride: Int = 0,
     val lockRefreshRate: Boolean = true,
-    val thermalRefreshStepping: Boolean = false,
+    val fixedPerformanceMode: Boolean = false,
     val boostRam: Boolean = true,
     val cachedFreezer: Boolean = true,
     val disableAutoBrightness: Boolean = true,

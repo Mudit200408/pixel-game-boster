@@ -31,6 +31,9 @@
     <string name="dash_mode_performance">Performance</string>
     <string name="dash_mode_standard">Standard</string>
     <string name="dash_mode_battery">Battery</string>
+    <string name="dash_fixed_perf_mode_title">Fixed Performance Mode</string>
+    <string name="dash_fixed_perf_mode_desc">Locks CPU/GPU clocks high. May cause overheating and thermal throttling.</string>
+    <string name="dash_fixed_perf_mode_cmd" translatable="false">cmd power set-fixed-performance-mode-enabled true</string>
     <string name="dash_restoration_delay">Restoration Delay</string>
     <string name="dash_restoration_delay_desc">Wait time before restoring normal settings after exiting a game</string>
     <string name="dash_delay_immediate">Immediate</string>
@@ -100,9 +103,6 @@
     <string name="perf_force_120hz_title">Force 120Hz Physical Display Mode</string>
     <string name="perf_force_120hz_desc">Locks your screen to 120Hz to stop sudden frame drops.</string>
     <string name="perf_force_120hz_cmd" translatable="false">cmd display set-user-preferred-display-mode &lt;W&gt; &lt;H&gt; 120 0</string>
-    <string name="perf_thermal_stepping_title">Thermal Refresh Stepping</string>
-    <string name="perf_thermal_stepping_desc">Steps refresh rate down on heat (120→90→60Hz, using supported modes). Off by default for max performance.</string>
-    <string name="perf_thermal_stepping_cmd" translatable="false">PowerManager.OnThermalStatusChangedListener</string>
     <string name="perf_section_memory_kernel">Memory</string>
     <string name="perf_purge_ram_title">Purge RAM &amp; ZRAM</string>
     <string name="perf_purge_ram_desc">Clears background apps from RAM to free up memory.</string>

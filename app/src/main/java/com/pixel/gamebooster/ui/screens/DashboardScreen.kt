@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.view.View
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Speed
@@ -111,8 +113,10 @@ fun DashboardScreen(
 
     val globalBoostRam by repo.isBoostRam.collectAsState()
     val globalCachedFreezer by repo.isCachedFreezer.collectAsState()
+    val globalFixedPerfMode by repo.isFixedPerformanceMode.collectAsState()
     val boostRam = currentProfile?.boostRam ?: globalBoostRam
     val cachedFreezer = currentProfile?.cachedFreezer ?: globalCachedFreezer
+    val fixedPerfMode = currentProfile?.fixedPerformanceMode ?: globalFixedPerfMode
 
     val onModeChange: (Int) -> Unit = { targetMode ->
         if (isScoped && currentProfile != null) {
@@ -121,6 +125,16 @@ fun DashboardScreen(
             }
         } else {
             repo.setInterventionMode(targetMode)
+        }
+    }
+
+    val onFixedPerfModeChange: (Boolean) -> Unit = { checked ->
+        if (isScoped && currentProfile != null) {
+            coroutineScope.launch {
+                repo.saveProfile(currentProfile.copy(customized = true, fixedPerformanceMode = checked))
+            }
+        } else {
+            repo.setFixedPerformanceMode(checked)
         }
     }
 
@@ -237,6 +251,8 @@ fun DashboardScreen(
                             mode = mode,
                             view = view,
                             onModeChange = onModeChange,
+                            fixedPerfMode = fixedPerfMode,
+                            onFixedPerfModeChange = onFixedPerfModeChange,
                             boostRam = boostRam,
                             cachedFreezer = cachedFreezer,
                             onBoostRamChange = onBoostRamChange,
@@ -262,6 +278,8 @@ fun DashboardScreen(
                     mode = mode,
                     view = view,
                     onModeChange = onModeChange,
+                    fixedPerfMode = fixedPerfMode,
+                    onFixedPerfModeChange = onFixedPerfModeChange,
                     boostRam = boostRam,
                     cachedFreezer = cachedFreezer,
                     onBoostRamChange = onBoostRamChange,
@@ -321,6 +339,8 @@ fun DashboardScreen(
                 mode = mode,
                 view = view,
                 onModeChange = onModeChange,
+                fixedPerfMode = fixedPerfMode,
+                onFixedPerfModeChange = onFixedPerfModeChange,
                 boostRam = boostRam,
                 cachedFreezer = cachedFreezer,
                 onBoostRamChange = onBoostRamChange,
@@ -344,6 +364,8 @@ private fun DashboardPerformanceProfileCard(
     mode: Int,
     view: View,
     onModeChange: (Int) -> Unit,
+    fixedPerfMode: Boolean = false,
+    onFixedPerfModeChange: (Boolean) -> Unit = {},
     boostRam: Boolean = false,
     cachedFreezer: Boolean = false,
     onBoostRamChange: (Boolean) -> Unit = {},
@@ -433,6 +455,21 @@ private fun DashboardPerformanceProfileCard(
                     }
                 }
             }
+        }
+    }
+
+    AnimatedVisibility(visible = mode == 2) {
+        RoundedCardContainer {
+            IconToggleItem(
+                title = stringResource(R.string.dash_fixed_perf_mode_title),
+                subtitle = stringResource(R.string.dash_fixed_perf_mode_desc),
+                command = stringResource(R.string.dash_fixed_perf_mode_cmd),
+                icon = Icons.Rounded.RocketLaunch,
+                isChecked = fixedPerfMode,
+                onCheckedChange = onFixedPerfModeChange,
+                index = 0,
+                count = 1,
+            )
         }
     }
 

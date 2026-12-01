@@ -12,7 +12,7 @@ import com.pixel.gamebooster.data.db.entity.GameProfileEntity
 
 @Database(
     entities = [GameProfileEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -52,6 +52,65 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS game_profiles_new (
+                        packageName TEXT NOT NULL PRIMARY KEY,
+                        customized INTEGER NOT NULL DEFAULT 0,
+                        fpsOverride INTEGER NOT NULL DEFAULT 0,
+                        lockRefreshRate INTEGER NOT NULL DEFAULT 1,
+                        fixedPerformanceMode INTEGER NOT NULL DEFAULT 0,
+                        boostRam INTEGER NOT NULL DEFAULT 1,
+                        cachedFreezer INTEGER NOT NULL DEFAULT 1,
+                        disableAutoBrightness INTEGER NOT NULL DEFAULT 1,
+                        disableQuickTap INTEGER NOT NULL DEFAULT 1,
+                        lockBackGesture INTEGER NOT NULL DEFAULT 0,
+                        interventionMode INTEGER NOT NULL DEFAULT 2,
+                        stabilizeWifi INTEGER NOT NULL DEFAULT 1,
+                        wifiLowLatency INTEGER NOT NULL DEFAULT 1,
+                        wifiSuppressScans INTEGER NOT NULL DEFAULT 1,
+                        wifiLockSufficiency INTEGER NOT NULL DEFAULT 1,
+                        wifiPreventArp INTEGER NOT NULL DEFAULT 1,
+                        disableNearbyScanning INTEGER NOT NULL DEFAULT 0,
+                        blockBatterySaver INTEGER NOT NULL DEFAULT 1,
+                        pauseAutoSync INTEGER NOT NULL DEFAULT 1,
+                        pauseAirSync INTEGER NOT NULL DEFAULT 1,
+                        disablePrivateDns INTEGER NOT NULL DEFAULT 1,
+                        interruptionMode INTEGER NOT NULL DEFAULT 1,
+                        callHandlingMode INTEGER NOT NULL DEFAULT 0,
+                        suspendedApps TEXT NOT NULL,
+                        restrictBackgroundApps INTEGER NOT NULL DEFAULT 0,
+                        lastPlayedTimestamp INTEGER NOT NULL DEFAULT 0
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO game_profiles_new (
+                        packageName, customized, fpsOverride, lockRefreshRate, fixedPerformanceMode,
+                        boostRam, cachedFreezer, disableAutoBrightness, disableQuickTap, lockBackGesture,
+                        interventionMode, stabilizeWifi, wifiLowLatency, wifiSuppressScans, wifiLockSufficiency,
+                        wifiPreventArp, disableNearbyScanning, blockBatterySaver, pauseAutoSync, pauseAirSync,
+                        disablePrivateDns, interruptionMode, callHandlingMode, suspendedApps,
+                        restrictBackgroundApps, lastPlayedTimestamp
+                    )
+                    SELECT
+                        packageName, customized, fpsOverride, lockRefreshRate, 0,
+                        boostRam, cachedFreezer, disableAutoBrightness, disableQuickTap, lockBackGesture,
+                        interventionMode, stabilizeWifi, wifiLowLatency, wifiSuppressScans, wifiLockSufficiency,
+                        wifiPreventArp, disableNearbyScanning, blockBatterySaver, pauseAutoSync, pauseAirSync,
+                        disablePrivateDns, interruptionMode, callHandlingMode, suspendedApps,
+                        restrictBackgroundApps, lastPlayedTimestamp
+                    FROM game_profiles
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE game_profiles")
+                db.execSQL("ALTER TABLE game_profiles_new RENAME TO game_profiles")
+            }
+        }
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -62,7 +121,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     DATABASE_NAME,
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build()
                 INSTANCE = instance
                 instance
