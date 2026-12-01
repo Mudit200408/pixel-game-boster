@@ -6,13 +6,18 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 object ShellUtils {
     private const val TAG = "PixelGameBooster:Shell"
     private const val COMMAND_TIMEOUT_SECONDS = 10L
     private val commandExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "gamebooster-shell") }
+    private val processIoExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "gamebooster-shell-io").apply { isDaemon = true }
+    }
 
     fun isShizukuAvailable(): Boolean =
         try {
@@ -49,12 +54,26 @@ object ShellUtils {
 
             process?.let {
                 try {
-                    val output = it.inputStream.bufferedReader().use { reader -> reader.readText() }.trim()
-                    runCatching { it.errorStream.close() }
-                    it.waitFor()
+                    val errFuture = processIoExecutor.submit(Callable {
+                        runCatching { it.errorStream.bufferedReader().use { reader -> reader.readText() } }.getOrDefault("")
+                    })
+                    val outFuture = processIoExecutor.submit(Callable {
+                        val text = it.inputStream.bufferedReader().use { reader -> reader.readText() }.trim()
+                        val code = it.waitFor()
+                        text to code
+                    })
+                    val (output, exitCode) = outFuture.get(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                    val err = runCatching { errFuture.get(1, TimeUnit.SECONDS) }.getOrDefault("")
+                    if (exitCode != 0 && notifyOnError) {
+                        Log.e(TAG, "Shizuku output command error ($exitCode) for $command: $err")
+                    }
                     output
+                } catch (e: TimeoutException) {
+                    Log.e(TAG, "Shizuku output command timed out after ${COMMAND_TIMEOUT_SECONDS}s: $command")
+                    null
                 } finally {
-                    it.destroy()
+                    runCatching { it.destroyForcibly() }
+                    runCatching { it.destroy() }
                 }
             }
         } catch (e: Exception) {
@@ -97,18 +116,27 @@ object ShellUtils {
                 "/",
             ) ?: return false
             try {
-                // Drain stdout and stderr before waiting so full pipes cannot deadlock waitFor().
-                runCatching { process.inputStream.bufferedReader().use { it.readText() } }
-                val err = runCatching { process.errorStream.bufferedReader().use { it.readText() } }.getOrDefault("")
-                // Use no-arg waitFor(): ShizukuRemoteProcess throws IllegalArgumentException on premature exitValue()
-                // inside Java's default waitFor(timeout, unit) polling loop.
-                val exitCode = process.waitFor()
+                // Drain stdout and stderr concurrently and enforce COMMAND_TIMEOUT_SECONDS without
+                // using Process.waitFor(timeout, unit), which triggers premature exitValue() in ShizukuRemoteProcess.
+                val errFuture = processIoExecutor.submit(Callable {
+                    runCatching { process.errorStream.bufferedReader().use { it.readText() } }.getOrDefault("")
+                })
+                val outFuture = processIoExecutor.submit(Callable {
+                    runCatching { process.inputStream.bufferedReader().use { it.readText() } }
+                    process.waitFor()
+                })
+                val exitCode = outFuture.get(COMMAND_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                val err = runCatching { errFuture.get(1, TimeUnit.SECONDS) }.getOrDefault("")
                 if (exitCode != 0) {
                     Log.e(TAG, "Shizuku error ($exitCode): $err")
                 }
                 exitCode == 0
+            } catch (e: TimeoutException) {
+                Log.e(TAG, "Shizuku command timed out after ${COMMAND_TIMEOUT_SECONDS}s: $command")
+                false
             } finally {
-                process.destroy()
+                runCatching { process.destroyForcibly() }
+                runCatching { process.destroy() }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Shizuku execution failed", e)
