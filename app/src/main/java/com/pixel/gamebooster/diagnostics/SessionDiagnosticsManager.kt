@@ -419,14 +419,13 @@ object SessionDiagnosticsManager {
         if (ShellUtils.hasShizukuPermission()) {
             runQuickShizukuCommand("logcat -G ${shellQuote(prevSize)}")
             Log.d(TAG, "Restored logd buffer size to $prevSize")
+            prefs.edit()
+                .remove(KEY_LOGD_BUFFER_BUMPED)
+                .remove(KEY_LOGD_PREV_SIZE)
+                .apply()
         } else {
             Log.w(TAG, "Cannot restore logd buffer ($prevSize): Shizuku permission unavailable")
         }
-
-        prefs.edit()
-            .remove(KEY_LOGD_BUFFER_BUMPED)
-            .remove(KEY_LOGD_PREV_SIZE)
-            .apply()
     }
 
     private fun parseLogdSize(output: String?): String? {

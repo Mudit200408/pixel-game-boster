@@ -315,15 +315,27 @@ object DNDManager {
             snapshottedFilter?.let { filter ->
                 runCatching { nm.setInterruptionFilter(filter) }
             }
+            snapshottedFilter = null
+            didApplyShizukuFallback = false
+            clearSnapshot(context)
         } else {
-            val cmd = getShizukuCommand(false)
-            ShellUtils.runCommand(context, cmd)
+            val prevZen = getFilterFromPrefs(context) ?: 0
+            val zenModeName = when (prevZen) {
+                1 -> "priority"
+                2 -> "none"
+                3 -> "alarms"
+                else -> "off"
+            }
+            val cmd = "cmd notification set_dnd $zenModeName"
+            ShellUtils.runCommand(context, cmd) { success ->
+                if (success) {
+                    clearSnapshot(context)
+                }
+            }
             Log.d(TAG, "Restored DND via Shizuku: $cmd")
+            snapshottedFilter = null
+            didApplyShizukuFallback = false
         }
-
-        snapshottedFilter = null
-        didApplyShizukuFallback = false
-        clearSnapshot(context)
     }
 
     fun recoverLeakedDndState(context: Context) {
@@ -338,7 +350,10 @@ object DNDManager {
 
     private fun applyShizukuFallback(context: Context) {
         if (!getPrefs(context).getBoolean(KEY_SNAPSHOT_ACTIVE, false)) {
-            persistShizukuSnapshot(context)
+            val prevZen = runCatching {
+                android.provider.Settings.Global.getInt(context.contentResolver, "zen_mode", 0)
+            }.getOrDefault(0)
+            persistSnapshot(context, prevZen, isShizuku = true)
         }
         didApplyShizukuFallback = true
         val cmd = getShizukuCommand(true)

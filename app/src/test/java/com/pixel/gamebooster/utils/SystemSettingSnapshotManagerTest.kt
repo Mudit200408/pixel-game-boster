@@ -323,11 +323,13 @@ class SystemSettingSnapshotManagerTest {
         GameModeManager.setBlockBatterySaverLive(context, true)
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.LOW_POWER.id))
 
+        // Without Shizuku in Robolectric, writeLocalOnApplyRestore=false snapshots are preserved for recovery,
+        // while writeLocalOnApplyRestore=true keys (private_dns_mode, columbus_enabled, screen_brightness_mode, back_scale_*) clear immediately.
         GameModeManager.setCachedFreezerLive(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.CACHED_APPS_FREEZER.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.CACHED_APPS_FREEZER.id))
 
         GameModeManager.setWifiSuppressScansLive(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.WIFI_SCAN_THROTTLE_ENABLED.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.WIFI_SCAN_THROTTLE_ENABLED.id))
 
         GameModeManager.setPrivateDnsBypassLive(context, false)
         assertEquals("hostname", Settings.Global.getString(context.contentResolver, "private_dns_mode"))
@@ -335,7 +337,7 @@ class SystemSettingSnapshotManagerTest {
         assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_MODE.id))
 
         GameModeManager.setBlockBatterySaverLive(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.LOW_POWER.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.LOW_POWER.id))
 
         // Additional live toggles: QuickTap, AutoBrightness, WifiLowLatency, WifiLockSufficiency, BackGestureLock
         Settings.Secure.putString(context.contentResolver, "columbus_enabled", "1")
@@ -369,13 +371,21 @@ class SystemSettingSnapshotManagerTest {
         assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.id))
 
         GameModeManager.setWifiLowLatencyLive(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.WIFI_POWER_SAVE.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.WIFI_POWER_SAVE.id))
 
         GameModeManager.setWifiLockSufficiencyLive(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.ADAPTIVE_CONNECTIVITY_ENABLED.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.ADAPTIVE_CONNECTIVITY_ENABLED.id))
 
         GameModeManager.setBackGestureLock(context, false)
         assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id))
+
+        // Confirm explicit commandRunner clears remaining shell-pending snapshots on success
+        SystemSettingSnapshotManager.restore(
+            context = context,
+            ids = SystemSettingSnapshotManager.getActiveIds(context),
+            commandRunner = {},
+        )
+        assertTrue(SystemSettingSnapshotManager.getActiveIds(context).isEmpty())
     }
 
     @Test
