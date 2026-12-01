@@ -483,6 +483,10 @@ object GameModeManager {
     }
 >>>>>>> e40342a (feat(perf): add opt-in Fixed Performance Mode toggle under Performance mode)
     fun init(context: Context) {
+        if (isGameModeActive || activeGamePackage != null) {
+            Log.d(TAG, "Skipping init() recovery: game mode is active for $activeGamePackage")
+            return
+        }
         DNDManager.recoverLeakedDndState(context)
         SystemSettingSnapshotManager.restoreAllLeaked(
             context = context,
