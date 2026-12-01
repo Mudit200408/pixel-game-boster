@@ -491,6 +491,10 @@ class OverlayViewModel(
 
         brightnessWriteJob?.cancel()
         brightnessWriteJob = scope.launch(Dispatchers.IO) {
+            com.pixel.gamebooster.utils.SystemSettingSnapshotManager.snapshotIfAbsent(
+                context,
+                listOf(com.pixel.gamebooster.utils.ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE),
+            )
             if (canWrite) {
                 runCatching {
                     Settings.System.putInt(
@@ -543,8 +547,7 @@ class OverlayViewModel(
         val targetLock = !_uiState.value.quickTapLocked
         _uiState.update { it.copy(quickTapLocked = targetLock) }
         scope.launch(Dispatchers.IO) {
-            val cmd = if (targetLock) "settings put secure columbus_enabled 0" else "settings put secure columbus_enabled 1"
-            ShellUtils.runCommand(context, cmd)
+            GameModeManager.setQuickTapLive(context, targetLock)
             updatePersistedProfile { it.copy(disableQuickTap = targetLock) }
         }
     }
@@ -553,8 +556,7 @@ class OverlayViewModel(
         val targetLock = !_uiState.value.autoBrightnessLocked
         _uiState.update { it.copy(autoBrightnessLocked = targetLock) }
         scope.launch(Dispatchers.IO) {
-            val cmd = if (targetLock) "settings put system screen_brightness_mode 0" else "settings put system screen_brightness_mode 1"
-            ShellUtils.runCommand(context, cmd)
+            GameModeManager.setAutoBrightnessDisabledLive(context, targetLock)
             updatePersistedProfile { it.copy(disableAutoBrightness = targetLock) }
         }
     }

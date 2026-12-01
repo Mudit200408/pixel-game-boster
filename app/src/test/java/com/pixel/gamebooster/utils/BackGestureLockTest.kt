@@ -28,6 +28,10 @@ class BackGestureLockTest {
     @After
     fun tearDown() {
         GameModeManager.restoreBackGestureLock(context)
+        context.getSharedPreferences(SystemSettingSnapshotManager.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit()
     }
 
     @Test
