@@ -216,6 +216,14 @@ class SettingsRepository(
             KEY_GAMES -> gameApps.value = prefs.getStringSet(KEY_GAMES, emptySet())?.toSet() ?: emptySet()
             KEY_SUSPENDED_APPS -> suspendedApps.value = prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet() ?: emptySet()
             KEY_SUSPENDED_SERVICES -> suspendedServices.value = prefs.getStringSet(KEY_SUSPENDED_SERVICES, DEFAULT_SERVICES)?.toSet() ?: DEFAULT_SERVICES
+            KEY_SESSION_DIAGNOSTICS_ENABLED -> isSessionDiagnosticsEnabled.value =
+                prefs.getBoolean(KEY_SESSION_DIAGNOSTICS_ENABLED, false)
+            KEY_DIAGNOSTICS_AUTO_STOP_ENABLED -> isDiagnosticsAutoStopEnabled.value =
+                prefs.getBoolean(KEY_DIAGNOSTICS_AUTO_STOP_ENABLED, true)
+            KEY_DIAGNOSTICS_AUTO_STOP_MINUTES -> diagnosticsAutoStopMinutes.value =
+                prefs.getInt(KEY_DIAGNOSTICS_AUTO_STOP_MINUTES, DEFAULT_DIAGNOSTICS_AUTO_STOP_MINUTES).coerceIn(20, 60)
+            KEY_DIAGNOSTICS_GRACE_PERIOD_MINUTES -> diagnosticsGracePeriodMinutes.value =
+                prefs.getInt(KEY_DIAGNOSTICS_GRACE_PERIOD_MINUTES, DEFAULT_DIAGNOSTICS_GRACE_PERIOD_MINUTES).coerceIn(1, 5)
         }
     }
 
@@ -568,6 +576,7 @@ class SettingsRepository(
                 isWifiSuppressScans,
                 isWifiLockSufficiency,
                 isWifiPreventArp,
+                isDisableNearbyScanning,
                 isBlockBatterySaver,
                 isPauseAutoSync,
                 isDisablePrivateDns,
