@@ -27,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 object GameModeManager {
@@ -64,6 +66,7 @@ object GameModeManager {
     private var notifiedBattery5 = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val transitionMutex = Mutex()
     private var pendingRestoreJob: Job? = null
     private var gameWakeLock: PowerManager.WakeLock? = null
 
@@ -366,6 +369,7 @@ object GameModeManager {
         }
 
         scope.launch {
+            transitionMutex.withLock {
             val profile = try {
                 repo.getEffectiveProfile(packageName)
             } catch (e: Exception) {
@@ -688,6 +692,7 @@ object GameModeManager {
                 pauseAirSync(context)
             }
 
+            }
             withContext(Dispatchers.Main) {
                 if (repo.isGameModeToastEnabled.value) {
                     Toast.makeText(context, context.getString(R.string.game_mode_toast_activated), Toast.LENGTH_SHORT).show()
@@ -846,6 +851,7 @@ object GameModeManager {
         }
 
         scope.launch {
+            transitionMutex.withLock {
             // 0. Restore DND interruption policy
             try {
                 DNDManager.restoreInterruptionPolicy(context)
@@ -986,6 +992,7 @@ object GameModeManager {
             // 10b. Resume AirSync
             resumeAirSync(context)
 
+            }
             withContext(Dispatchers.Main) {
                 if (repo.isGameModeToastEnabled.value) {
                     Toast.makeText(context, context.getString(R.string.game_mode_toast_deactivated), Toast.LENGTH_SHORT).show()
