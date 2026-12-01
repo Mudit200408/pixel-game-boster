@@ -21,13 +21,19 @@ import com.pixel.gamebooster.interruption.DNDManager
 import com.pixel.gamebooster.overlay.GameOverlayManager
 import com.pixel.gamebooster.services.AppDetectionService
 import com.pixel.gamebooster.services.GameBoosterAccessibilityService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 
 object GameModeManager {
     private const val TAG = "PixelGameBooster:Manager"
@@ -66,8 +72,18 @@ object GameModeManager {
     private var notifiedBattery5 = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val transitionDispatcher = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "gamebooster-transition").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
+    private val transitionMutex = Mutex()
     private var pendingRestoreJob: Job? = null
     private var gameWakeLock: PowerManager.WakeLock? = null
+
+    private suspend fun awaitPendingShellQueue(context: Context) {
+        val deferred = CompletableDeferred<Unit>()
+        ShellUtils.runCommand(context, ":") { deferred.complete(Unit) }
+        deferred.await()
+    }
 
     private fun shellQuote(arg: String): String = "'${arg.replace("'", "'\\''")}'"
 
@@ -141,10 +157,10 @@ object GameModeManager {
     private const val KEY_IPREACH_PREV_ENABLED = "ipreach_prev_enabled"
     private const val KEY_AUTO_SYNC_PREV = "auto_sync_prev"
     private const val KEY_AIRSYNC_PAUSED = "airsync_paused"
-    private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
-    private const val KEY_FIXED_PERF_MODE_ACTIVE = "fixed_perf_mode_active"
     private const val KEY_NETPOLICY_PREV_RESTRICTED = "netpolicy_prev_restricted"
     private const val KEY_NETPOLICY_ADDED_WHITELIST_UIDS = "netpolicy_added_whitelist_uids"
+    private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
+    private const val KEY_FIXED_PERF_MODE_ACTIVE = "fixed_perf_mode_active"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -369,6 +385,17 @@ object GameModeManager {
         resumeAirSync(context)
     }
 
+    fun recoverLeakedNetPolicy(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED) &&
+            prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, null).isNullOrEmpty()
+        ) {
+            return
+        }
+        restoreNetPolicyRestriction(context)
+    }
+
     fun recoverLeakedFixedPerformanceMode(context: Context) {
         if (isGameModeActive) return
         val prefs = getPrefs(context)
@@ -393,25 +420,28 @@ object GameModeManager {
         }
     }
 
-    fun recoverLeakedNetPolicy(context: Context) {
-        if (isGameModeActive) return
+    private suspend fun setFixedPerformanceModeSuspend(context: Context, enabled: Boolean) {
         val prefs = getPrefs(context)
-        if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED) &&
-            prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, null).isNullOrEmpty()
-        ) {
-            return
+        if (enabled) {
+            prefs.edit().putBoolean(KEY_FIXED_PERF_MODE_ACTIVE, true).apply()
+            didEnableFixedPerformanceMode = true
+            ShellUtils.execute("cmd power set-fixed-performance-mode-enabled true")
+        } else {
+            didEnableFixedPerformanceMode = false
+            val success = ShellUtils.execute("cmd power set-fixed-performance-mode-enabled false")
+            if (success) {
+                prefs.edit().remove(KEY_FIXED_PERF_MODE_ACTIVE).apply()
+            }
         }
-        restoreNetPolicyRestriction(context)
->>>>>>> 44810d5 (feat(network): restrict background network via cmd netpolicy with UID whitelist and crash recovery)
     }
 
-    private fun applyNetPolicyRestriction(context: Context, gamePackage: String) {
+    private fun prepareNetPolicyApplyCommand(context: Context, gamePackage: String): Pair<String, List<String>>? {
         val prefs = getPrefs(context)
         if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
             val out = ShellUtils.runCommandWithOutput(context, "cmd netpolicy get restrict-background")
             if (out == null) {
                 Log.w(TAG, "Skipping netpolicy restrict-background: could not read prior state")
-                return
+                return null
             }
             val prevRestricted = out.contains("enabled", ignoreCase = true)
             prefs.edit().putBoolean(KEY_NETPOLICY_PREV_RESTRICTED, prevRestricted).apply()
@@ -448,20 +478,26 @@ object GameModeManager {
             }
             add("cmd netpolicy set restrict-background true")
         }
+        return cmds.joinToString("; ") to uidsToAdd
+    }
+
+    private suspend fun applyNetPolicyRestrictionSuspend(context: Context, gamePackage: String) {
+        val prepared = prepareNetPolicyApplyCommand(context, gamePackage) ?: return
+        val (cmd, uidsToAdd) = prepared
         if (ShellUtils.hasShizukuPermission()) {
-            ShellUtils.runCommand(context, cmds.joinToString("; "))
+            ShellUtils.execute(cmd)
             Log.d(TAG, "Applied netpolicy restrict-background=true (whitelisted=$uidsToAdd)")
         }
     }
 
-    private fun restoreNetPolicyRestriction(context: Context) {
+    private fun prepareNetPolicyRestore(context: Context): Triple<String, Boolean, Set<String>>? {
         val prefs = getPrefs(context)
         val hasPrev = prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)
         val prevRestricted = prefs.getBoolean(KEY_NETPOLICY_PREV_RESTRICTED, false)
         val addedUids = prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, emptySet())
             ?.toSet()
             .orEmpty()
-        if (!hasPrev && addedUids.isEmpty()) return
+        if (!hasPrev && addedUids.isEmpty()) return null
 
         val cmds = buildList {
             if (hasPrev) {
@@ -471,18 +507,42 @@ object GameModeManager {
                 add("cmd netpolicy remove restrict-background-whitelist $uid")
             }
         }
+        return Triple(cmds.joinToString("; "), prevRestricted, addedUids)
+    }
+
+    private fun restoreNetPolicyRestriction(context: Context) {
+        val prepared = prepareNetPolicyRestore(context) ?: return
+        val (cmd, prevRestricted, addedUids) = prepared
         if (ShellUtils.hasShizukuPermission()) {
-            ShellUtils.runCommand(context, cmds.joinToString("; "))
-            prefs.edit()
-                .remove(KEY_NETPOLICY_PREV_RESTRICTED)
-                .remove(KEY_NETPOLICY_ADDED_WHITELIST_UIDS)
-                .apply()
-            Log.d(TAG, "Restored netpolicy restrict-background=$prevRestricted (removed whitelist=$addedUids)")
+            val prefs = getPrefs(context)
+            ShellUtils.runCommand(context, cmd) { success ->
+                if (success) {
+                    prefs.edit()
+                        .remove(KEY_NETPOLICY_PREV_RESTRICTED)
+                        .remove(KEY_NETPOLICY_ADDED_WHITELIST_UIDS)
+                        .apply()
+                    Log.d(TAG, "Restored netpolicy restrict-background=$prevRestricted (removed whitelist=$addedUids)")
+                }
+            }
         }
     }
 
+    private suspend fun restoreNetPolicyRestrictionSuspend(context: Context) {
+        val prepared = prepareNetPolicyRestore(context) ?: return
+        val (cmd, prevRestricted, addedUids) = prepared
+        if (ShellUtils.hasShizukuPermission()) {
+            val prefs = getPrefs(context)
+            val success = ShellUtils.execute(cmd)
+            if (success) {
+                prefs.edit()
+                    .remove(KEY_NETPOLICY_PREV_RESTRICTED)
+                    .remove(KEY_NETPOLICY_ADDED_WHITELIST_UIDS)
+                    .apply()
+                Log.d(TAG, "Restored netpolicy restrict-background=$prevRestricted (removed whitelist=$addedUids)")
+            }
+        }
     }
->>>>>>> e40342a (feat(perf): add opt-in Fixed Performance Mode toggle under Performance mode)
+
     fun init(context: Context) {
         if (isGameModeActive || activeGamePackage != null) {
             Log.d(TAG, "Skipping init() recovery: game mode is active for $activeGamePackage")
@@ -499,8 +559,8 @@ object GameModeManager {
         recoverLeakedWifiCli(context)
         recoverLeakedAutoSync(context)
         recoverLeakedAirSync(context)
-        recoverLeakedFixedPerformanceMode(context)
         recoverLeakedNetPolicy(context)
+        recoverLeakedFixedPerformanceMode(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -547,7 +607,9 @@ object GameModeManager {
             }
         }
 
-        scope.launch {
+        scope.launch(transitionDispatcher) {
+            transitionMutex.withLock {
+            if (!isGameModeActive || activeGamePackage != packageName) return@withLock
             val profile = try {
                 repo.getEffectiveProfile(packageName)
             } catch (e: Exception) {
@@ -603,10 +665,10 @@ object GameModeManager {
                 restoreBackGestureLock(context)
             }
 
-            // 3. Refresh Rate Lock (highest supported refresh rate up to 120Hz)
+            // 3. Refresh Rate Lock (highest supported refresh rate)
             if (profile.lockRefreshRate) {
                 try {
-                    val maxSupportedHz = RefreshRateUtils.resolveSupportedRefreshRate(context, 120)
+                    val maxSupportedHz = RefreshRateUtils.getMaxSupportedRefreshRate(context)
                     RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
                     RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
                     didLockDisplayPreferredMode = true
@@ -626,12 +688,12 @@ object GameModeManager {
 
             // 4. Memory Purge
             if (profile.boostRam) {
-                ShellUtils.runCommand(context, "am kill-all")
+                ShellUtils.execute("am kill-all")
             }
 
             // 4b. Cancel active background ART/dexopt compilation
             if (profile.cancelBgDexopt) {
-                ShellUtils.runCommand(context, "cmd package bg-dexopt-job --cancel")
+                ShellUtils.execute("cmd package bg-dexopt-job --cancel")
             }
 
             // 5. Kernel Cached Apps Freezer
@@ -660,7 +722,7 @@ object GameModeManager {
             } else {
                 null
             }
-            applyGameIntervention(
+            applyGameInterventionSuspend(
                 context = context,
                 packageName = packageName,
                 mode = profile.interventionMode,
@@ -670,9 +732,9 @@ object GameModeManager {
             didApplyGameIntervention = true
             val fixedPerfRequested = profile.interventionMode == 2 && profile.fixedPerformanceMode
             if (fixedPerfRequested) {
-                setFixedPerformanceMode(context, enabled = true)
+                setFixedPerformanceModeSuspend(context, enabled = true)
             } else if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
-                setFixedPerformanceMode(context, enabled = false)
+                setFixedPerformanceModeSuspend(context, enabled = false)
             }
 
             // 9. Wi-Fi Latency Stabilization & Dual WifiLocks
@@ -745,12 +807,12 @@ object GameModeManager {
             // 9d-2. Restrict background network via Data Saver (opt-in)
             if (profile.restrictBackgroundNetwork) {
                 try {
-                    applyNetPolicyRestriction(context, packageName)
+                    applyNetPolicyRestrictionSuspend(context, packageName)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed netpolicy background restriction", e)
                 }
             } else if (getPrefs(context).contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
-                restoreNetPolicyRestriction(context)
+                restoreNetPolicyRestrictionSuspend(context)
             }
 
             // 9e. Disable Nearby device scanning (Google Play Services NearbyMediums)
@@ -899,9 +961,13 @@ object GameModeManager {
                 }
             }
 
-            withContext(Dispatchers.Main) {
-                if (repo.isGameModeToastEnabled.value) {
-                    Toast.makeText(context, context.getString(R.string.game_mode_toast_activated), Toast.LENGTH_SHORT).show()
+            awaitPendingShellQueue(context)
+            }
+            if (isGameModeActive && activeGamePackage == packageName) {
+                withContext(Dispatchers.Main) {
+                    if (repo.isGameModeToastEnabled.value) {
+                        Toast.makeText(context, context.getString(R.string.game_mode_toast_activated), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -947,12 +1013,33 @@ object GameModeManager {
             else -> "performance"
         }
         val downscaleArg = formatDownscaleArg(downscaleFactor)
-        val gameCmd = if (fps > 0) {
+        return if (fps > 0) {
             "${resetOldCmd}cmd game set --downscale $downscaleArg --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         } else {
             "${resetOldCmd}cmd game set --downscale $downscaleArg --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         }
+    }
+
+    fun applyGameIntervention(
+        context: Context,
+        packageName: String,
+        mode: Int,
+        fps: Int = 0,
+        downscaleFactor: Float? = null,
+    ) {
+        val gameCmd = buildGameInterventionCommand(context, packageName, mode, fps, downscaleFactor)
         ShellUtils.runCommand(context, gameCmd)
+    }
+
+    private suspend fun applyGameInterventionSuspend(
+        context: Context,
+        packageName: String,
+        mode: Int,
+        fps: Int = 0,
+        downscaleFactor: Float? = null,
+    ) {
+        val gameCmd = buildGameInterventionCommand(context, packageName, mode, fps, downscaleFactor)
+        ShellUtils.execute(gameCmd)
     }
 
     private fun registerMobileDataNetworkCallback(context: Context) {
@@ -1114,6 +1201,7 @@ object GameModeManager {
         Log.d(TAG, "Exiting Game Mode for $gamePackage")
         isGameModeActive = false
         activeGamePackage = null
+        pendingRestoreJob?.cancel()
         pendingRestoreJob = null
         GameBoosterAccessibilityService.instance?.resetLastPackage()
         AppDetectionService.instance?.resetLastPackage()
@@ -1136,7 +1224,8 @@ object GameModeManager {
             GameOverlayManager.hide()
         }
 
-        scope.launch {
+        scope.launch(transitionDispatcher) {
+            transitionMutex.withLock {
             // 0. Restore DND interruption policy
             try {
                 DNDManager.restoreInterruptionPolicy(context)
@@ -1186,17 +1275,20 @@ object GameModeManager {
             activeGameRestrictedBgApps = emptySet()
 
             if (pkgRestoreCmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, pkgRestoreCmds.joinToString("; ")) { success ->
-                    if (success) clearSuspendedPackagesSnapshot(context)
-                }
+                val success = ShellUtils.execute("${pkgRestoreCmds.joinToString("; ")}; true")
+                if (success) clearSuspendedPackagesSnapshot(context)
             } else {
                 clearSuspendedPackagesSnapshot(context)
             }
 
             // 4. Restore Display Preferred Mode (refresh rate Settings.* keys are restored in step 6 below)
             if (didLockDisplayPreferredMode) {
+                val displayReset = CompletableDeferred<Boolean>()
                 RefreshRateUtils.resetPreferredDisplayMode(context) { success ->
-                    if (success) clearDisplayModeSnapshot(context)
+                    displayReset.complete(success)
+                }
+                if (displayReset.await()) {
+                    clearDisplayModeSnapshot(context)
                 }
                 didLockDisplayPreferredMode = false
             } else {
@@ -1254,7 +1346,7 @@ object GameModeManager {
             if (shouldRestoreNetSelection || clearIpreachPref) {
                 prefs.edit().remove(KEY_WIFI_NETWORK_SELECTION_LOCKED).remove(KEY_IPREACH_PREV_ENABLED).apply()
             }
-            restoreNetPolicyRestriction(context)
+            restoreNetPolicyRestrictionSuspend(context)
 
             // Fallback if back gesture was stuck at -1 without a snapshot
             restoreBackGestureLock(context)
@@ -1279,9 +1371,13 @@ object GameModeManager {
                 prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
             }
 
-            withContext(Dispatchers.Main) {
-                if (repo.isGameModeToastEnabled.value) {
-                    Toast.makeText(context, context.getString(R.string.game_mode_toast_deactivated), Toast.LENGTH_SHORT).show()
+            awaitPendingShellQueue(context)
+            }
+            if (!isGameModeActive) {
+                withContext(Dispatchers.Main) {
+                    if (repo.isGameModeToastEnabled.value) {
+                        Toast.makeText(context, context.getString(R.string.game_mode_toast_deactivated), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
