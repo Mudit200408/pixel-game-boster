@@ -41,36 +41,16 @@ object GameModeManager {
         private set
 
     private var snapshottedRefreshRate: RefreshRateUtils.RefreshRateSnapshot? = null
-    private var snapshottedAutoBrightness: Int? = null
-    private var snapshottedColumbusEnabled: Int? = null
     private var snapshottedAutoSync: Boolean? = null
-    private var snapshottedWifiScanAlwaysEnabled: Int? = null
-    private var snapshottedBleScanAlwaysEnabled: Int? = null
-    private var snapshottedNearbyScanning: Int? = null
-    private var snapshottedAdaptiveConnectivity: Int? = null
-    private var snapshottedNetworkRecommendations: String? = null
-    private var snapshottedNetworkAvoidBadWifi: String? = null
-    private var snapshottedPrivateDnsMode: String? = null
-    private var snapshottedPrivateDnsSpecifier: String? = null
-    private var snapshottedWifiWakeup: Int? = null
-    private var snapshottedWifiNotification: Int? = null
-    private var snapshottedWifiPowerSave: String? = null
-    private var snapshottedLowPowerTriggerLevel: Int? = null
-    private var snapshottedLowPower: Int? = null
-    private var snapshottedBackScaleLeft: String? = null
-    private var snapshottedBackScaleRight: String? = null
 
     @Volatile
     var isBackGestureLocked: Boolean = false
         private set
 
-    private var didDisableAutoBrightness = false
-    private var didDisableColumbus = false
     private var didLockDisplayPreferredMode = false
     private var didApplyGameIntervention = false
     private var didLockWifiNetworkSelection = false
     private var didDisableIpReachDisconnect = false
-    private var didDisablePrivateDns = false
     private var didDisableAirSync = false
 
     private var activeGameSuspendedApps: Set<String> = emptySet()
@@ -153,19 +133,8 @@ object GameModeManager {
     private const val AIRSYNC_ACTION_PAUSE = "com.sameerasw.airsync.action.PAUSE_SYNC"
     private const val AIRSYNC_ACTION_RESUME = "com.sameerasw.airsync.action.RESUME_SYNC"
 
-    private const val PREFS_NAME = "pixel_game_booster_system_snapshot"
-    private const val KEY_BACK_GESTURE_LOCKED = "back_gesture_locked"
-    private const val KEY_BACK_SCALE_LEFT = "back_scale_left"
-    private const val KEY_BACK_SCALE_RIGHT = "back_scale_right"
-    private const val KEY_BATTERY_SAVER_SUPPRESSED = "battery_saver_suppressed"
-    private const val KEY_LOW_POWER_PREV = "low_power_prev"
-    private const val KEY_LOW_POWER_TRIGGER_PREV = "low_power_trigger_prev"
+    private const val PREFS_NAME = SystemSettingSnapshotManager.PREFS_NAME
     private const val KEY_DISPLAY_MODE_LOCKED = "display_mode_locked"
-    private const val KEY_PRIVATE_DNS_BYPASSED = "private_dns_bypassed"
-    private const val KEY_PRIVATE_DNS_MODE_PREV = "private_dns_mode_prev"
-    private const val KEY_PRIVATE_DNS_SPECIFIER_PREV = "private_dns_specifier_prev"
-    private const val KEY_AUTO_BRIGHTNESS_DISABLED = "auto_brightness_disabled"
-    private const val KEY_AUTO_BRIGHTNESS_PREV = "auto_brightness_prev"
     private const val KEY_SUSPENDED_APPS = "suspended_apps_snapshot"
     private const val KEY_SUSPENDED_SERVICES = "suspended_services_snapshot"
     private const val KEY_RESTRICTED_BG_APPS = "restricted_bg_apps_snapshot"
@@ -174,74 +143,12 @@ object GameModeManager {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
-    private fun persistBackGestureSnapshot(context: Context, left: String?, right: String?) {
-        getPrefs(context).edit()
-            .putBoolean(KEY_BACK_GESTURE_LOCKED, true)
-            .putString(KEY_BACK_SCALE_LEFT, left)
-            .putString(KEY_BACK_SCALE_RIGHT, right)
-            .apply()
-    }
-
-    private fun clearBackGestureSnapshot(context: Context) {
-        getPrefs(context).edit()
-            .remove(KEY_BACK_GESTURE_LOCKED)
-            .remove(KEY_BACK_SCALE_LEFT)
-            .remove(KEY_BACK_SCALE_RIGHT)
-            .apply()
-    }
-
-    private fun persistBatterySaverSnapshot(context: Context, lowPower: Int, triggerLevel: Int) {
-        getPrefs(context).edit()
-            .putBoolean(KEY_BATTERY_SAVER_SUPPRESSED, true)
-            .putInt(KEY_LOW_POWER_PREV, lowPower)
-            .putInt(KEY_LOW_POWER_TRIGGER_PREV, triggerLevel)
-            .apply()
-    }
-
-    private fun clearBatterySaverSnapshot(context: Context) {
-        getPrefs(context).edit()
-            .remove(KEY_BATTERY_SAVER_SUPPRESSED)
-            .remove(KEY_LOW_POWER_PREV)
-            .remove(KEY_LOW_POWER_TRIGGER_PREV)
-            .apply()
-    }
-
     private fun persistDisplayModeSnapshot(context: Context) {
         getPrefs(context).edit().putBoolean(KEY_DISPLAY_MODE_LOCKED, true).apply()
     }
 
     private fun clearDisplayModeSnapshot(context: Context) {
         getPrefs(context).edit().remove(KEY_DISPLAY_MODE_LOCKED).apply()
-    }
-
-    private fun persistPrivateDnsSnapshot(context: Context, mode: String?, specifier: String?) {
-        getPrefs(context).edit()
-            .putBoolean(KEY_PRIVATE_DNS_BYPASSED, true)
-            .putString(KEY_PRIVATE_DNS_MODE_PREV, mode)
-            .putString(KEY_PRIVATE_DNS_SPECIFIER_PREV, specifier)
-            .apply()
-    }
-
-    private fun clearPrivateDnsSnapshot(context: Context) {
-        getPrefs(context).edit()
-            .remove(KEY_PRIVATE_DNS_BYPASSED)
-            .remove(KEY_PRIVATE_DNS_MODE_PREV)
-            .remove(KEY_PRIVATE_DNS_SPECIFIER_PREV)
-            .apply()
-    }
-
-    private fun persistAutoBrightnessSnapshot(context: Context, prevMode: Int) {
-        getPrefs(context).edit()
-            .putBoolean(KEY_AUTO_BRIGHTNESS_DISABLED, true)
-            .putInt(KEY_AUTO_BRIGHTNESS_PREV, prevMode)
-            .apply()
-    }
-
-    private fun clearAutoBrightnessSnapshot(context: Context) {
-        getPrefs(context).edit()
-            .remove(KEY_AUTO_BRIGHTNESS_DISABLED)
-            .remove(KEY_AUTO_BRIGHTNESS_PREV)
-            .apply()
     }
 
     private fun persistSuspendedPackagesSnapshot(
@@ -265,6 +172,17 @@ object GameModeManager {
             .apply()
     }
 
+    private fun buildRestoreTailCommands(snapshottedValues: Map<String, String>): List<String> {
+        val cmds = mutableListOf<String>()
+        if (snapshottedValues[ManagedSettingsRegistry.WIFI_SCAN_ALWAYS_ENABLED.id] == "1") {
+            cmds.add("cmd wifi set-scan-always-available enabled")
+        }
+        if (snapshottedValues[ManagedSettingsRegistry.LOW_POWER.id] == "1") {
+            cmds.add("cmd power set-mode 1")
+        }
+        return cmds
+    }
+
     fun isBackGestureSystemLocked(context: Context): Boolean {
         if (isBackGestureLocked) return true
         val left = runCatching {
@@ -277,8 +195,8 @@ object GameModeManager {
     }
 
     fun recoverLeakedBackGestureLock(context: Context) {
-        val prefs = getPrefs(context)
-        val wasPersistedLocked = prefs.getBoolean(KEY_BACK_GESTURE_LOCKED, false)
+        val wasPersistedLocked = SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id) ||
+            SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_RIGHT.id)
         val isSysLocked = isBackGestureSystemLocked(context)
 
         if ((wasPersistedLocked || isSysLocked) && !isGameModeActive) {
@@ -290,22 +208,6 @@ object GameModeManager {
         }
     }
 
-    fun recoverLeakedBatterySaver(context: Context) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean(KEY_BATTERY_SAVER_SUPPRESSED, false) && !isGameModeActive) {
-            val prevLowPower = prefs.getInt(KEY_LOW_POWER_PREV, 0)
-            val prevTrigger = prefs.getInt(KEY_LOW_POWER_TRIGGER_PREV, 0)
-            Log.w(TAG, "Detected dangling Battery Saver suppression (prevLowPower=$prevLowPower, prevTrigger=$prevTrigger). Recovering...")
-            scope.launch {
-                ShellUtils.runCommand(context, "settings put global low_power_trigger_level $prevTrigger")
-                if (prevLowPower == 1) {
-                    ShellUtils.runCommand(context, "settings put global low_power 1 && cmd power set-mode 1")
-                }
-                clearBatterySaverSnapshot(context)
-            }
-        }
-    }
-
     fun recoverLeakedDisplayMode(context: Context) {
         val prefs = getPrefs(context)
         if (prefs.getBoolean(KEY_DISPLAY_MODE_LOCKED, false) && !isGameModeActive) {
@@ -313,36 +215,6 @@ object GameModeManager {
             scope.launch {
                 RefreshRateUtils.resetPreferredDisplayMode(context)
                 clearDisplayModeSnapshot(context)
-            }
-        }
-    }
-
-    fun recoverLeakedPrivateDns(context: Context) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean(KEY_PRIVATE_DNS_BYPASSED, false) && !isGameModeActive) {
-            val prevMode = prefs.getString(KEY_PRIVATE_DNS_MODE_PREV, null)
-            val prevSpecifier = prefs.getString(KEY_PRIVATE_DNS_SPECIFIER_PREV, null)
-            Log.w(TAG, "Detected dangling Private DNS bypass (prevMode=$prevMode). Recovering...")
-            snapshottedPrivateDnsMode = prevMode
-            snapshottedPrivateDnsSpecifier = prevSpecifier
-            didDisablePrivateDns = true
-            scope.launch {
-                restorePrivateDns(context)
-            }
-        }
-    }
-
-    fun recoverLeakedAutoBrightness(context: Context) {
-        val prefs = getPrefs(context)
-        if (prefs.getBoolean(KEY_AUTO_BRIGHTNESS_DISABLED, false) && !isGameModeActive) {
-            val prevMode = prefs.getInt(KEY_AUTO_BRIGHTNESS_PREV, Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
-            Log.w(TAG, "Detected dangling Auto-Brightness lock (prevMode=$prevMode). Recovering...")
-            scope.launch {
-                runCatching {
-                    Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, prevMode)
-                }
-                ShellUtils.runCommand(context, "settings put system screen_brightness_mode $prevMode")
-                clearAutoBrightnessSnapshot(context)
             }
         }
     }
@@ -379,11 +251,12 @@ object GameModeManager {
 
     fun init(context: Context) {
         DNDManager.recoverLeakedDndState(context)
+        SystemSettingSnapshotManager.restoreAllLeaked(
+            context = context,
+            extraTailCommandsForIds = ::buildRestoreTailCommands,
+        )
         recoverLeakedBackGestureLock(context)
-        recoverLeakedBatterySaver(context)
         recoverLeakedDisplayMode(context)
-        recoverLeakedPrivateDns(context)
-        recoverLeakedAutoBrightness(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -448,28 +321,11 @@ object GameModeManager {
             // 1. Auto-Brightness: Fast-path ContentResolver write with shell fallback
             if (profile.disableAutoBrightness) {
                 try {
-                    val currentMode = Settings.System.getInt(
-                        context.contentResolver,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE,
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+                    val snapshots = SystemSettingSnapshotManager.apply(
+                        context = context,
+                        settings = listOf(ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE),
                     )
-                    didDisableAutoBrightness = true
-                    snapshottedAutoBrightness = if (currentMode == Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) {
-                        Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                    } else {
-                        currentMode
-                    }
-                    persistAutoBrightnessSnapshot(context, snapshottedAutoBrightness ?: Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC)
-
-                    runCatching {
-                        Settings.System.putInt(
-                            context.contentResolver,
-                            Settings.System.SCREEN_BRIGHTNESS_MODE,
-                            Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL,
-                        )
-                    }
-                    ShellUtils.runCommand(context, "settings put system screen_brightness_mode 0")
-                    Log.d(TAG, "Disabled Auto Brightness (was $currentMode, restore target: $snapshottedAutoBrightness)")
+                    Log.d(TAG, "Disabled Auto Brightness (prev=${snapshots[ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.id]})")
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed auto-brightness toggle", e)
                 }
@@ -478,25 +334,15 @@ object GameModeManager {
             // 2. Quick Tap (Columbus): Fast-path ContentResolver write with shell fallback
             if (profile.disableQuickTap) {
                 try {
-                    val currentColumbus = Settings.Secure.getInt(
+                    val currentColumbus = ManagedSettingsRegistry.COLUMBUS_ENABLED.namespace.read(
                         context.contentResolver,
-                        "columbus_enabled",
-                        -1,
+                        ManagedSettingsRegistry.COLUMBUS_ENABLED.key,
                     )
-                    if (currentColumbus == 1) {
-                        snapshottedColumbusEnabled = 1
-                        didDisableColumbus = true
-
-                        val wrote = runCatching {
-                            Settings.Secure.putInt(
-                                context.contentResolver,
-                                "columbus_enabled",
-                                0,
-                            )
-                        }.getOrDefault(false)
-                        if (!wrote) {
-                            ShellUtils.runCommand(context, "settings put secure columbus_enabled 0")
-                        }
+                    if (currentColumbus == "1") {
+                        SystemSettingSnapshotManager.apply(
+                            context = context,
+                            settings = listOf(ManagedSettingsRegistry.COLUMBUS_ENABLED),
+                        )
                         Log.d(TAG, "Disabled Quick Tap (columbus_enabled=0)")
                     }
                 } catch (e: Exception) {
@@ -545,7 +391,10 @@ object GameModeManager {
 
             // 5. Kernel Cached Apps Freezer
             if (profile.cachedFreezer) {
-                ShellUtils.runCommand(context, "settings put global cached_apps_freezer enabled")
+                SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = listOf(ManagedSettingsRegistry.CACHED_APPS_FREEZER),
+                )
             }
 
             // 6. Freeze user-selected background apps (Custom app suspension)
@@ -600,7 +449,8 @@ object GameModeManager {
             if (profile.stabilizeWifi) {
                 try {
                     val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                    val wifiCmds = mutableListOf<String>()
+                    val wifiSettings = mutableListOf<ManagedSetting>()
+                    val wifiTailCmds = mutableListOf<String>()
 
                     // 9a. Low-Latency Wi-Fi lock & power save bypass
                     if (profile.wifiLowLatency) {
@@ -617,96 +467,33 @@ object GameModeManager {
                             lowLatency?.acquire()
                             wifiLowLatencyLock = lowLatency
                         }
-                        if (snapshottedWifiPowerSave == null) {
-                            snapshottedWifiPowerSave = Settings.Global.getString(
-                                context.contentResolver,
-                                "wifi_power_save",
-                            ) ?: "UNSET"
-                        }
-                        wifiCmds.add("settings put global wifi_power_save 0")
+                        wifiSettings.addAll(ManagedSettingsRegistry.WIFI_LOW_LATENCY_GROUP)
                     }
 
                     // 9b. Suppress background Wi-Fi and BLE scans
                     if (profile.wifiSuppressScans) {
-                        if (snapshottedWifiScanAlwaysEnabled == null) {
-                            snapshottedWifiScanAlwaysEnabled = Settings.Global.getInt(
-                                context.contentResolver,
-                                "wifi_scan_always_enabled",
-                                0,
-                            )
-                        }
-                        if (snapshottedBleScanAlwaysEnabled == null) {
-                            snapshottedBleScanAlwaysEnabled = Settings.Global.getInt(
-                                context.contentResolver,
-                                "ble_scan_always_enabled",
-                                0,
-                            )
-                        }
-                        if (snapshottedWifiWakeup == null) {
-                            snapshottedWifiWakeup = runCatching {
-                                Settings.Global.getInt(
-                                    context.contentResolver,
-                                    "wifi_wakeup_enabled",
-                                    1,
-                                )
-                            }.getOrDefault(1)
-                        }
-                        if (snapshottedWifiNotification == null) {
-                            snapshottedWifiNotification = runCatching {
-                                Settings.Global.getInt(
-                                    context.contentResolver,
-                                    "wifi_networks_available_notification_on",
-                                    1,
-                                )
-                            }.getOrDefault(1)
-                        }
-                        wifiCmds.add("settings put global wifi_scan_always_enabled 0")
-                        wifiCmds.add("settings put global ble_scan_always_enabled 0")
-                        wifiCmds.add("settings put global wifi_scan_throttle_enabled 1")
-                        wifiCmds.add("settings put global wifi_wakeup_enabled 0")
-                        wifiCmds.add("settings put global wifi_networks_available_notification_on 0")
-                        wifiCmds.add("cmd wifi set-scan-always-available disabled")
+                        wifiSettings.addAll(ManagedSettingsRegistry.WIFI_SUPPRESS_SCANS_GROUP)
+                        wifiTailCmds.add("cmd wifi set-scan-always-available disabled")
                     }
 
                     // 9c. Lock network sufficiency & disable network scoring ping churn
                     if (profile.wifiLockSufficiency) {
-                        if (snapshottedAdaptiveConnectivity == null) {
-                            snapshottedAdaptiveConnectivity = runCatching {
-                                Settings.Secure.getInt(
-                                    context.contentResolver,
-                                    "adaptive_connectivity_enabled",
-                                    1,
-                                )
-                            }.getOrDefault(1)
-                        }
-                        if (snapshottedNetworkRecommendations == null) {
-                            snapshottedNetworkRecommendations = Settings.Global.getString(
-                                context.contentResolver,
-                                "network_recommendations_enabled",
-                            ) ?: "UNSET"
-                        }
-                        if (snapshottedNetworkAvoidBadWifi == null) {
-                            snapshottedNetworkAvoidBadWifi = Settings.Global.getString(
-                                context.contentResolver,
-                                "network_avoid_bad_wifi",
-                            ) ?: "UNSET"
-                        }
-                        wifiCmds.add("settings put secure adaptive_connectivity_enabled 0")
-                        wifiCmds.add("settings put global network_recommendations_enabled 0")
-                        wifiCmds.add("settings put global network_avoid_bad_wifi 0")
-                        wifiCmds.add("cmd wifi set-network-selection-config enabled enabled -a 0")
+                        wifiSettings.addAll(ManagedSettingsRegistry.WIFI_LOCK_SUFFICIENCY_GROUP)
+                        wifiTailCmds.add("cmd wifi set-network-selection-config enabled enabled -a 0")
                         didLockWifiNetworkSelection = true
                     }
 
                     // 9d. Prevent ARP disconnects
                     if (profile.wifiPreventArp) {
-                        wifiCmds.add("cmd wifi set-ipreach-disconnect disabled")
+                        wifiTailCmds.add("cmd wifi set-ipreach-disconnect disabled")
                         didDisableIpReachDisconnect = true
                     }
 
-                    if (wifiCmds.isNotEmpty()) {
-                        ShellUtils.runCommand(context, wifiCmds.joinToString(" && "))
-                    }
+                    SystemSettingSnapshotManager.apply(
+                        context = context,
+                        settings = wifiSettings,
+                        extraTailCommands = wifiTailCmds,
+                    )
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed Wi-Fi stabilization", e)
                 }
@@ -715,16 +502,10 @@ object GameModeManager {
             // 9e. Disable Nearby device scanning (Google Play Services NearbyMediums)
             if (profile.disableNearbyScanning) {
                 try {
-                    if (snapshottedNearbyScanning == null) {
-                        snapshottedNearbyScanning = runCatching {
-                            Settings.Global.getInt(
-                                context.contentResolver,
-                                "nearby_scanning_enabled",
-                                1,
-                            )
-                        }.getOrDefault(1)
-                    }
-                    ShellUtils.runCommand(context, "settings put global nearby_scanning_enabled 0")
+                    SystemSettingSnapshotManager.apply(
+                        context = context,
+                        settings = listOf(ManagedSettingsRegistry.NEARBY_SCANNING_ENABLED),
+                    )
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to disable nearby scanning", e)
                 }
@@ -733,38 +514,7 @@ object GameModeManager {
             // 10. Disable Private DNS (DoT) while gaming to avoid DNS query latency stalls
             if (profile.disablePrivateDns) {
                 try {
-                    val currentMode = Settings.Global.getString(
-                        context.contentResolver,
-                        "private_dns_mode",
-                    )
-                    val currentSpecifier = Settings.Global.getString(
-                        context.contentResolver,
-                        "private_dns_specifier",
-                    )
-
-                    if (!currentMode.isNullOrEmpty() && currentMode != "off") {
-                        snapshottedPrivateDnsMode = currentMode
-                        snapshottedPrivateDnsSpecifier = currentSpecifier
-                        didDisablePrivateDns = true
-                        persistPrivateDnsSnapshot(context, currentMode, currentSpecifier)
-
-                        runCatching {
-                            Settings.Global.putString(context.contentResolver, "private_dns_mode", "off")
-                        }
-                        ShellUtils.runCommand(context, "settings put global private_dns_mode off")
-                        Log.d(TAG, "Disabled Private DNS (was mode=$currentMode, specifier=$currentSpecifier)")
-                    } else if (!currentSpecifier.isNullOrEmpty()) {
-                        snapshottedPrivateDnsMode = "hostname"
-                        snapshottedPrivateDnsSpecifier = currentSpecifier
-                        didDisablePrivateDns = true
-                        persistPrivateDnsSnapshot(context, "hostname", currentSpecifier)
-
-                        runCatching {
-                            Settings.Global.putString(context.contentResolver, "private_dns_mode", "off")
-                        }
-                        ShellUtils.runCommand(context, "settings put global private_dns_mode off")
-                        Log.d(TAG, "Disabled Private DNS (was hostname with specifier=$currentSpecifier)")
-                    }
+                    applyPrivateDnsBypass(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to disable private DNS", e)
                 }
@@ -777,29 +527,10 @@ object GameModeManager {
                     notifiedBattery10 = false
                     notifiedBattery5 = false
 
-                    if (snapshottedLowPowerTriggerLevel == null) {
-                        snapshottedLowPowerTriggerLevel = Settings.Global.getInt(
-                            context.contentResolver,
-                            "low_power_trigger_level",
-                            0,
-                        )
-                    }
-                    if (snapshottedLowPower == null) {
-                        snapshottedLowPower = Settings.Global.getInt(
-                            context.contentResolver,
-                            "low_power",
-                            0,
-                        )
-                    }
-                    persistBatterySaverSnapshot(
-                        context,
-                        snapshottedLowPower ?: 0,
-                        snapshottedLowPowerTriggerLevel ?: 0,
-                    )
-
-                    ShellUtils.runCommand(
-                        context,
-                        "settings put global low_power_trigger_level 0 && settings put global low_power 0 && cmd power set-mode 0",
+                    SystemSettingSnapshotManager.apply(
+                        context = context,
+                        settings = ManagedSettingsRegistry.BATTERY_SAVER_GROUP,
+                        extraTailCommands = listOf("cmd power set-mode 0"),
                     )
 
                     if (batterySaverReceiver == null) {
@@ -1078,55 +809,7 @@ object GameModeManager {
             RefreshRateUtils.restoreRefreshRate(context, snapshottedRefreshRate)
             snapshottedRefreshRate = null
 
-            // 5. Restore Auto-Brightness: in-process putInt first, fallback shell
-            if (repo.isDisableAutoBrightness.value || didDisableAutoBrightness) {
-                try {
-                    val targetMode = snapshottedAutoBrightness ?: Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
-                    Log.d(TAG, "Restoring Auto Brightness to $targetMode")
-                    runCatching {
-                        Settings.System.putInt(
-                            context.contentResolver,
-                            Settings.System.SCREEN_BRIGHTNESS_MODE,
-                            targetMode,
-                        )
-                    }
-                    ShellUtils.runCommand(context, "settings put system screen_brightness_mode $targetMode")
-                } catch (e: Exception) {
-                    Log.e(TAG, "Failed to restore auto brightness", e)
-                } finally {
-                    snapshottedAutoBrightness = null
-                    didDisableAutoBrightness = false
-                    clearAutoBrightnessSnapshot(context)
-                }
-            }
-
-            // 6. Restore Quick Tap: in-process putInt first, fallback shell
-            try {
-                val prevColumbus = snapshottedColumbusEnabled
-                if (prevColumbus != null && (didDisableColumbus || prevColumbus == 1)) {
-                    val wrote = runCatching {
-                        Settings.Secure.putInt(
-                            context.contentResolver,
-                            "columbus_enabled",
-                            prevColumbus,
-                        )
-                    }.getOrDefault(false)
-                    if (!wrote) {
-                        ShellUtils.runCommand(context, "settings put secure columbus_enabled $prevColumbus")
-                    }
-                    Log.d(TAG, "Restored Quick Tap to $prevColumbus")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to restore Quick Tap", e)
-            } finally {
-                snapshottedColumbusEnabled = null
-                didDisableColumbus = false
-            }
-
-            // 6b. Restore Edge Back-Gesture Lock
-            restoreBackGestureLock(context)
-
-            // 7. Restore Wi-Fi Locks & Settings
+            // 5. Release Wi-Fi Locks & Unregister Battery Saver Receiver
             wifiHighPerfLock?.let {
                 try {
                     if (it.isHeld) it.release()
@@ -1141,80 +824,6 @@ object GameModeManager {
             }
             wifiLowLatencyLock = null
 
-            snapshottedWifiScanAlwaysEnabled?.let { prevScan ->
-                ShellUtils.runCommand(context, "settings put global wifi_scan_always_enabled $prevScan && cmd wifi set-scan-always-available enabled")
-                snapshottedWifiScanAlwaysEnabled = null
-            }
-
-            if (didLockWifiNetworkSelection) {
-                ShellUtils.runCommand(context, "cmd wifi set-network-selection-config enabled enabled -a 0")
-                didLockWifiNetworkSelection = false
-            }
-
-            snapshottedWifiWakeup?.let { prevWakeup ->
-                ShellUtils.runCommand(context, "settings put global wifi_wakeup_enabled $prevWakeup")
-                snapshottedWifiWakeup = null
-            }
-
-            snapshottedWifiNotification?.let { prevNotif ->
-                ShellUtils.runCommand(context, "settings put global wifi_networks_available_notification_on $prevNotif")
-                snapshottedWifiNotification = null
-            }
-
-            snapshottedWifiPowerSave?.let { prevPowerSave ->
-                val cmd = if (prevPowerSave == "UNSET") {
-                    "settings delete global wifi_power_save"
-                } else {
-                    "settings put global wifi_power_save $prevPowerSave"
-                }
-                ShellUtils.runCommand(context, cmd)
-                snapshottedWifiPowerSave = null
-            }
-
-            if (didDisableIpReachDisconnect) {
-                ShellUtils.runCommand(context, "cmd wifi set-ipreach-disconnect enabled")
-                didDisableIpReachDisconnect = false
-            }
-
-            snapshottedBleScanAlwaysEnabled?.let { prevBle ->
-                ShellUtils.runCommand(context, "settings put global ble_scan_always_enabled $prevBle")
-                snapshottedBleScanAlwaysEnabled = null
-            }
-
-            snapshottedNearbyScanning?.let { prevNearby ->
-                ShellUtils.runCommand(context, "settings put global nearby_scanning_enabled $prevNearby")
-                snapshottedNearbyScanning = null
-            }
-
-            snapshottedAdaptiveConnectivity?.let { prevAdaptive ->
-                ShellUtils.runCommand(context, "settings put secure adaptive_connectivity_enabled $prevAdaptive")
-                snapshottedAdaptiveConnectivity = null
-            }
-
-            snapshottedNetworkRecommendations?.let { prev ->
-                val cmd = if (prev == "UNSET") {
-                    "settings delete global network_recommendations_enabled"
-                } else {
-                    "settings put global network_recommendations_enabled $prev"
-                }
-                ShellUtils.runCommand(context, cmd)
-                snapshottedNetworkRecommendations = null
-            }
-
-            snapshottedNetworkAvoidBadWifi?.let { prev ->
-                val cmd = if (prev == "UNSET") {
-                    "settings delete global network_avoid_bad_wifi"
-                } else {
-                    "settings put global network_avoid_bad_wifi $prev"
-                }
-                ShellUtils.runCommand(context, cmd)
-                snapshottedNetworkAvoidBadWifi = null
-            }
-
-            // 8. Restore Private DNS
-            restorePrivateDns(context)
-
-            // 9. Restore Battery Saver & Low Power trigger level
             batterySaverReceiver?.let {
                 runCatching { context.applicationContext.unregisterReceiver(it) }
             }
@@ -1223,18 +832,30 @@ object GameModeManager {
             notifiedBattery10 = false
             notifiedBattery5 = false
 
-            snapshottedLowPowerTriggerLevel?.let { prevTrigger ->
-                ShellUtils.runCommand(context, "settings put global low_power_trigger_level $prevTrigger")
-                snapshottedLowPowerTriggerLevel = null
+            // 6. Restore all snapshotted Settings.* keys (including any toggled live mid-game)
+            val activeIds = SystemSettingSnapshotManager.getActiveIds(context)
+            val snapshottedValues = activeIds.associateWith { id ->
+                SystemSettingSnapshotManager.getSnapshottedValue(context, id) ?: SystemSettingSnapshotManager.UNSET_SENTINEL
             }
-
-            snapshottedLowPower?.let { prevLowPower ->
-                if (prevLowPower == 1) {
-                    ShellUtils.runCommand(context, "settings put global low_power 1 && cmd power set-mode 1")
+            val extraTailCmds = buildList {
+                addAll(buildRestoreTailCommands(snapshottedValues))
+                if (didLockWifiNetworkSelection) {
+                    add("cmd wifi set-network-selection-config enabled enabled -a 0")
+                    didLockWifiNetworkSelection = false
                 }
-                snapshottedLowPower = null
+                if (didDisableIpReachDisconnect) {
+                    add("cmd wifi set-ipreach-disconnect enabled")
+                    didDisableIpReachDisconnect = false
+                }
             }
-            clearBatterySaverSnapshot(context)
+            SystemSettingSnapshotManager.restore(
+                context = context,
+                ids = activeIds,
+                extraTailCommands = extraTailCmds,
+            )
+
+            // Fallback if back gesture was stuck at -1 without a snapshot
+            restoreBackGestureLock(context)
 
             // 10. Restore Master Auto-Sync
             snapshottedAutoSync?.let { wasActive ->
@@ -1265,32 +886,14 @@ object GameModeManager {
     fun setBackGestureLock(context: Context, locked: Boolean) {
         if (locked) {
             try {
-                if (!isBackGestureLocked) {
-                    val currentLeft = Settings.Secure.getString(
-                        context.contentResolver,
-                        "back_gesture_inset_scale_left",
-                    )
-                    val currentRight = Settings.Secure.getString(
-                        context.contentResolver,
-                        "back_gesture_inset_scale_right",
-                    )
-                    // If current value is already -1 or null, snapshot UNSET so we never restore a locked -1 state
-                    snapshottedBackScaleLeft = if (currentLeft == null || currentLeft == "-1") "UNSET" else currentLeft
-                    snapshottedBackScaleRight = if (currentRight == null || currentRight == "-1") "UNSET" else currentRight
-                    persistBackGestureSnapshot(context, snapshottedBackScaleLeft, snapshottedBackScaleRight)
-                }
-                isBackGestureLocked = true
-                runCatching {
-                    Settings.Secure.putString(context.contentResolver, "back_gesture_inset_scale_left", "-1")
-                    Settings.Secure.putString(context.contentResolver, "back_gesture_inset_scale_right", "-1")
-                }
-                ShellUtils.runCommand(
-                    context,
-                    "settings put secure back_gesture_inset_scale_left -1 && settings put secure back_gesture_inset_scale_right -1",
+                val snapshots = SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = ManagedSettingsRegistry.BACK_GESTURE_GROUP,
                 )
+                isBackGestureLocked = true
                 Log.d(
                     TAG,
-                    "Locked back gestures (-1) (prev left=$snapshottedBackScaleLeft, right=$snapshottedBackScaleRight)",
+                    "Locked back gestures (-1) (prev left=${snapshots[ManagedSettingsRegistry.BACK_SCALE_LEFT.id]}, right=${snapshots[ManagedSettingsRegistry.BACK_SCALE_RIGHT.id]})",
                 )
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to lock back gestures", e)
@@ -1301,67 +904,57 @@ object GameModeManager {
     }
 
     fun restoreBackGestureLock(context: Context) {
-        val prefs = getPrefs(context)
-        val hasPersisted = prefs.getBoolean(KEY_BACK_GESTURE_LOCKED, false)
-        val currentLeft = runCatching {
-            Settings.Secure.getString(context.contentResolver, "back_gesture_inset_scale_left")
-        }.getOrNull()
-        val currentRight = runCatching {
-            Settings.Secure.getString(context.contentResolver, "back_gesture_inset_scale_right")
-        }.getOrNull()
+        val hasPersisted = SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id) ||
+            SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_RIGHT.id)
+        val currentLeft = ManagedSettingsRegistry.BACK_SCALE_LEFT.namespace.read(
+            context.contentResolver,
+            ManagedSettingsRegistry.BACK_SCALE_LEFT.key,
+        )
+        val currentRight = ManagedSettingsRegistry.BACK_SCALE_RIGHT.namespace.read(
+            context.contentResolver,
+            ManagedSettingsRegistry.BACK_SCALE_RIGHT.key,
+        )
         val isSystemLocked = currentLeft == "-1" || currentRight == "-1"
 
-        if (!isBackGestureLocked && !hasPersisted && !isSystemLocked && snapshottedBackScaleLeft == null && snapshottedBackScaleRight == null) {
+        if (!isBackGestureLocked && !hasPersisted && !isSystemLocked) {
             return
         }
 
         try {
-            val prevLeft = snapshottedBackScaleLeft
-                ?: prefs.getString(KEY_BACK_SCALE_LEFT, null)
-                ?: if (isSystemLocked) "UNSET" else null
-            val prevRight = snapshottedBackScaleRight
-                ?: prefs.getString(KEY_BACK_SCALE_RIGHT, null)
-                ?: if (isSystemLocked) "UNSET" else null
-
-            val cmds = mutableListOf<String>()
-
-            if (prevLeft != null) {
-                if (prevLeft == "UNSET" || prevLeft == "-1") {
-                    cmds.add("settings delete secure back_gesture_inset_scale_left")
-                } else {
-                    runCatching {
-                        Settings.Secure.putString(context.contentResolver, "back_gesture_inset_scale_left", prevLeft)
-                    }
-                    cmds.add("settings put secure back_gesture_inset_scale_left $prevLeft")
+            val backIds = setOf(
+                ManagedSettingsRegistry.BACK_SCALE_LEFT.id,
+                ManagedSettingsRegistry.BACK_SCALE_RIGHT.id,
+            )
+            if (hasPersisted) {
+                SystemSettingSnapshotManager.restore(context = context, ids = backIds)
+            } else {
+                // Stuck at -1 with no prior snapshot: delete the locked keys
+                val deleteCmds = mutableListOf<String>()
+                if (currentLeft == "-1") {
+                    ManagedSettingsRegistry.BACK_SCALE_LEFT.namespace.writeLocal(
+                        context.contentResolver,
+                        ManagedSettingsRegistry.BACK_SCALE_LEFT.key,
+                        null,
+                    )
+                    deleteCmds.add("settings delete secure back_gesture_inset_scale_left")
                 }
-            } else if (isSystemLocked) {
-                cmds.add("settings delete secure back_gesture_inset_scale_left")
-            }
-
-            if (prevRight != null) {
-                if (prevRight == "UNSET" || prevRight == "-1") {
-                    cmds.add("settings delete secure back_gesture_inset_scale_right")
-                } else {
-                    runCatching {
-                        Settings.Secure.putString(context.contentResolver, "back_gesture_inset_scale_right", prevRight)
-                    }
-                    cmds.add("settings put secure back_gesture_inset_scale_right $prevRight")
+                if (currentRight == "-1") {
+                    ManagedSettingsRegistry.BACK_SCALE_RIGHT.namespace.writeLocal(
+                        context.contentResolver,
+                        ManagedSettingsRegistry.BACK_SCALE_RIGHT.key,
+                        null,
+                    )
+                    deleteCmds.add("settings delete secure back_gesture_inset_scale_right")
                 }
-            } else if (isSystemLocked) {
-                cmds.add("settings delete secure back_gesture_inset_scale_right")
+                if (deleteCmds.isNotEmpty()) {
+                    ShellUtils.runCommand(context, deleteCmds.joinToString(" && "))
+                }
             }
-
-            if (cmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, cmds.joinToString(" && "))
-            }
-            Log.d(TAG, "Restored back gestures (left=$prevLeft, right=$prevRight)")
+            Log.d(TAG, "Restored back gestures")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore back gestures", e)
         } finally {
-            snapshottedBackScaleLeft = null
-            snapshottedBackScaleRight = null
             isBackGestureLocked = false
-            clearBackGestureSnapshot(context)
         }
     }
 
@@ -1371,40 +964,41 @@ object GameModeManager {
         }
     }
 
+    private fun applyPrivateDnsBypass(context: Context) {
+        val currentMode = ManagedSettingsRegistry.PRIVATE_DNS_MODE.namespace.read(
+            context.contentResolver,
+            ManagedSettingsRegistry.PRIVATE_DNS_MODE.key,
+        )
+        val currentSpecifier = ManagedSettingsRegistry.PRIVATE_DNS_SPECIFIER.namespace.read(
+            context.contentResolver,
+            ManagedSettingsRegistry.PRIVATE_DNS_SPECIFIER.key,
+        )
+
+        if (!currentMode.isNullOrEmpty() && currentMode != "off") {
+            SystemSettingSnapshotManager.apply(
+                context = context,
+                settings = ManagedSettingsRegistry.PRIVATE_DNS_GROUP,
+            )
+            Log.d(TAG, "Disabled Private DNS (was mode=$currentMode, specifier=$currentSpecifier)")
+        } else if (!currentSpecifier.isNullOrEmpty()) {
+            SystemSettingSnapshotManager.apply(
+                context = context,
+                settings = ManagedSettingsRegistry.PRIVATE_DNS_GROUP,
+                snapshotOverrides = mapOf(ManagedSettingsRegistry.PRIVATE_DNS_MODE.id to "hostname"),
+            )
+            Log.d(TAG, "Disabled Private DNS (was hostname with specifier=$currentSpecifier)")
+        }
+    }
+
     private fun restorePrivateDns(context: Context) {
         try {
-            val prevMode = snapshottedPrivateDnsMode
-            val prevSpecifier = snapshottedPrivateDnsSpecifier
-            val shouldRestore = didDisablePrivateDns || !prevSpecifier.isNullOrEmpty()
-
-            val targetMode = if (!prevMode.isNullOrEmpty() && prevMode != "off") {
-                prevMode
-            } else if (!prevSpecifier.isNullOrEmpty()) {
-                "hostname"
-            } else null
-
-            if (shouldRestore && targetMode != null) {
-                Log.d(TAG, "Restoring Private DNS to mode=$targetMode, specifier=$prevSpecifier")
-                runCatching {
-                    if (targetMode == "hostname" && !prevSpecifier.isNullOrEmpty()) {
-                        Settings.Global.putString(context.contentResolver, "private_dns_specifier", prevSpecifier)
-                    }
-                    Settings.Global.putString(context.contentResolver, "private_dns_mode", targetMode)
-                }
-                val shellCmd = if (targetMode == "hostname" && !prevSpecifier.isNullOrEmpty()) {
-                    "settings put global private_dns_specifier ${shellQuote(prevSpecifier)} && settings put global private_dns_mode ${shellQuote(targetMode)}"
-                } else {
-                    "settings put global private_dns_mode ${shellQuote(targetMode)}"
-                }
-                ShellUtils.runCommand(context, shellCmd)
-            }
+            val dnsIds = setOf(
+                ManagedSettingsRegistry.PRIVATE_DNS_SPECIFIER.id,
+                ManagedSettingsRegistry.PRIVATE_DNS_MODE.id,
+            )
+            SystemSettingSnapshotManager.restore(context = context, ids = dnsIds)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore Private DNS", e)
-        } finally {
-            snapshottedPrivateDnsMode = null
-            snapshottedPrivateDnsSpecifier = null
-            didDisablePrivateDns = false
-            clearPrivateDnsSnapshot(context)
         }
     }
 
@@ -1451,8 +1045,57 @@ object GameModeManager {
     }
 
     fun setCachedFreezerLive(context: Context, enabled: Boolean) {
-        val value = if (enabled) "enabled" else "default"
-        ShellUtils.runCommand(context, "settings put global cached_apps_freezer $value")
+        if (enabled) {
+            SystemSettingSnapshotManager.apply(
+                context = context,
+                settings = listOf(ManagedSettingsRegistry.CACHED_APPS_FREEZER),
+            )
+        } else {
+            val freezerId = ManagedSettingsRegistry.CACHED_APPS_FREEZER.id
+            if (SystemSettingSnapshotManager.isSnapshotted(context, freezerId)) {
+                SystemSettingSnapshotManager.restore(context = context, ids = setOf(freezerId))
+            } else {
+                ShellUtils.runCommand(context, "settings put global cached_apps_freezer default")
+            }
+        }
+    }
+
+    fun setQuickTapLive(context: Context, locked: Boolean) {
+        val id = ManagedSettingsRegistry.COLUMBUS_ENABLED.id
+        if (locked) {
+            SystemSettingSnapshotManager.apply(
+                context = context,
+                settings = listOf(ManagedSettingsRegistry.COLUMBUS_ENABLED),
+            )
+        } else if (SystemSettingSnapshotManager.isSnapshotted(context, id)) {
+            SystemSettingSnapshotManager.restore(context = context, ids = setOf(id))
+        } else {
+            ManagedSettingsRegistry.COLUMBUS_ENABLED.namespace.writeLocal(
+                context.contentResolver,
+                ManagedSettingsRegistry.COLUMBUS_ENABLED.key,
+                "1",
+            )
+            ShellUtils.runCommand(context, "settings put secure columbus_enabled 1")
+        }
+    }
+
+    fun setAutoBrightnessDisabledLive(context: Context, disabled: Boolean) {
+        val id = ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.id
+        if (disabled) {
+            SystemSettingSnapshotManager.apply(
+                context = context,
+                settings = listOf(ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE),
+            )
+        } else if (SystemSettingSnapshotManager.isSnapshotted(context, id)) {
+            SystemSettingSnapshotManager.restore(context = context, ids = setOf(id))
+        } else {
+            ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.namespace.writeLocal(
+                context.contentResolver,
+                ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.key,
+                "1",
+            )
+            ShellUtils.runCommand(context, "settings put system screen_brightness_mode 1")
+        }
     }
 
     fun setWifiLowLatencyLive(context: Context, enabled: Boolean) {
@@ -1472,116 +1115,60 @@ object GameModeManager {
                     lowLatency?.acquire()
                     wifiLowLatencyLock = lowLatency
                 }
-                if (snapshottedWifiPowerSave == null) {
-                    snapshottedWifiPowerSave = Settings.Global.getString(
-                        context.contentResolver,
-                        "wifi_power_save",
-                    ) ?: "UNSET"
-                }
-                ShellUtils.runCommand(context, "settings put global wifi_power_save 0")
+                SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = ManagedSettingsRegistry.WIFI_LOW_LATENCY_GROUP,
+                )
             }
         } else {
             wifiHighPerfLock?.let { runCatching { if (it.isHeld) it.release() } }
             wifiHighPerfLock = null
             wifiLowLatencyLock?.let { runCatching { if (it.isHeld) it.release() } }
             wifiLowLatencyLock = null
-            val prev = snapshottedWifiPowerSave
-            val cmd = if (prev == null || prev == "UNSET") {
-                "settings delete global wifi_power_save"
+            val ids = ManagedSettingsRegistry.WIFI_LOW_LATENCY_GROUP.map { it.id }.toSet()
+            if (ids.any { SystemSettingSnapshotManager.isSnapshotted(context, it) }) {
+                SystemSettingSnapshotManager.restore(context = context, ids = ids)
             } else {
-                "settings put global wifi_power_save $prev"
+                ShellUtils.runCommand(context, "settings delete global wifi_power_save")
             }
-            ShellUtils.runCommand(context, cmd)
-            snapshottedWifiPowerSave = null
         }
     }
 
     fun setWifiSuppressScansLive(context: Context, enabled: Boolean) {
         if (enabled) {
             runCatching {
-                if (snapshottedWifiScanAlwaysEnabled == null) {
-                    snapshottedWifiScanAlwaysEnabled = Settings.Global.getInt(context.contentResolver, "wifi_scan_always_enabled", 0)
-                }
-                if (snapshottedBleScanAlwaysEnabled == null) {
-                    snapshottedBleScanAlwaysEnabled = Settings.Global.getInt(context.contentResolver, "ble_scan_always_enabled", 0)
-                }
-                if (snapshottedWifiWakeup == null) {
-                    snapshottedWifiWakeup = runCatching { Settings.Global.getInt(context.contentResolver, "wifi_wakeup_enabled", 1) }.getOrDefault(1)
-                }
-                if (snapshottedWifiNotification == null) {
-                    snapshottedWifiNotification = runCatching { Settings.Global.getInt(context.contentResolver, "wifi_networks_available_notification_on", 1) }.getOrDefault(1)
-                }
-                val cmd = listOf(
-                    "settings put global wifi_scan_always_enabled 0",
-                    "settings put global ble_scan_always_enabled 0",
-                    "settings put global wifi_scan_throttle_enabled 1",
-                    "settings put global wifi_wakeup_enabled 0",
-                    "settings put global wifi_networks_available_notification_on 0",
-                    "cmd wifi set-scan-always-available disabled",
-                ).joinToString(" && ")
-                ShellUtils.runCommand(context, cmd)
+                SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = ManagedSettingsRegistry.WIFI_SUPPRESS_SCANS_GROUP,
+                    extraTailCommands = listOf("cmd wifi set-scan-always-available disabled"),
+                )
             }
         } else {
-            val prevScan = snapshottedWifiScanAlwaysEnabled ?: 1
-            val prevBle = snapshottedBleScanAlwaysEnabled ?: 1
-            val prevWakeup = snapshottedWifiWakeup ?: 1
-            val prevNotif = snapshottedWifiNotification ?: 1
-            val cmd = listOf(
-                "settings put global wifi_scan_always_enabled $prevScan",
-                "cmd wifi set-scan-always-available enabled",
-                "settings put global ble_scan_always_enabled $prevBle",
-                "settings put global wifi_wakeup_enabled $prevWakeup",
-                "settings put global wifi_networks_available_notification_on $prevNotif",
-            ).joinToString(" && ")
-            ShellUtils.runCommand(context, cmd)
-            snapshottedWifiScanAlwaysEnabled = null
-            snapshottedBleScanAlwaysEnabled = null
-            snapshottedWifiWakeup = null
-            snapshottedWifiNotification = null
+            val ids = ManagedSettingsRegistry.WIFI_SUPPRESS_SCANS_GROUP.map { it.id }.toSet()
+            val snapshottedValues = ids.associateWith { id ->
+                SystemSettingSnapshotManager.getSnapshottedValue(context, id) ?: SystemSettingSnapshotManager.UNSET_SENTINEL
+            }
+            SystemSettingSnapshotManager.restore(
+                context = context,
+                ids = ids,
+                extraTailCommands = buildRestoreTailCommands(snapshottedValues),
+            )
         }
     }
 
     fun setWifiLockSufficiencyLive(context: Context, enabled: Boolean) {
         if (enabled) {
             runCatching {
-                if (snapshottedAdaptiveConnectivity == null) {
-                    snapshottedAdaptiveConnectivity = runCatching {
-                        Settings.Secure.getInt(context.contentResolver, "adaptive_connectivity_enabled", 1)
-                    }.getOrDefault(1)
-                }
-                if (snapshottedNetworkRecommendations == null) {
-                    snapshottedNetworkRecommendations = Settings.Global.getString(context.contentResolver, "network_recommendations_enabled") ?: "UNSET"
-                }
-                if (snapshottedNetworkAvoidBadWifi == null) {
-                    snapshottedNetworkAvoidBadWifi = Settings.Global.getString(context.contentResolver, "network_avoid_bad_wifi") ?: "UNSET"
-                }
-                val cmd = listOf(
-                    "settings put secure adaptive_connectivity_enabled 0",
-                    "settings put global network_recommendations_enabled 0",
-                    "settings put global network_avoid_bad_wifi 0",
-                    "cmd wifi set-network-selection-config enabled enabled -a 0",
-                ).joinToString(" && ")
-                ShellUtils.runCommand(context, cmd)
+                SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = ManagedSettingsRegistry.WIFI_LOCK_SUFFICIENCY_GROUP,
+                    extraTailCommands = listOf("cmd wifi set-network-selection-config enabled enabled -a 0"),
+                )
                 didLockWifiNetworkSelection = true
             }
         } else {
-            val cmds = mutableListOf<String>()
-            val prevAdaptive = snapshottedAdaptiveConnectivity ?: 1
-            cmds.add("settings put secure adaptive_connectivity_enabled $prevAdaptive")
-            val prevRec = snapshottedNetworkRecommendations
-            cmds.add(
-                if (prevRec == null || prevRec == "UNSET") "settings delete global network_recommendations_enabled"
-                else "settings put global network_recommendations_enabled $prevRec",
-            )
-            val prevBad = snapshottedNetworkAvoidBadWifi
-            cmds.add(
-                if (prevBad == null || prevBad == "UNSET") "settings delete global network_avoid_bad_wifi"
-                else "settings put global network_avoid_bad_wifi $prevBad",
-            )
-            ShellUtils.runCommand(context, cmds.joinToString(" && "))
-            snapshottedAdaptiveConnectivity = null
-            snapshottedNetworkRecommendations = null
-            snapshottedNetworkAvoidBadWifi = null
+            val ids = ManagedSettingsRegistry.WIFI_LOCK_SUFFICIENCY_GROUP.map { it.id }.toSet()
+            SystemSettingSnapshotManager.restore(context = context, ids = ids)
             didLockWifiNetworkSelection = false
         }
     }
@@ -1598,22 +1185,9 @@ object GameModeManager {
 
     fun setPrivateDnsBypassLive(context: Context, enabled: Boolean) {
         if (enabled) {
-            runCatching {
-                val currentMode = Settings.Global.getString(context.contentResolver, "private_dns_mode")
-                val currentSpecifier = Settings.Global.getString(context.contentResolver, "private_dns_specifier")
-                if (!currentMode.isNullOrEmpty() && currentMode != "off") {
-                    snapshottedPrivateDnsMode = currentMode
-                    snapshottedPrivateDnsSpecifier = currentSpecifier
-                } else if (!currentSpecifier.isNullOrEmpty() && snapshottedPrivateDnsMode == null) {
-                    snapshottedPrivateDnsMode = "hostname"
-                    snapshottedPrivateDnsSpecifier = currentSpecifier
-                }
-                didDisablePrivateDns = true
-                runCatching { Settings.Global.putString(context.contentResolver, "private_dns_mode", "off") }
-                ShellUtils.runCommand(context, "settings put global private_dns_mode off")
-            }
+            runCatching { applyPrivateDnsBypass(context) }
         } else {
-            restorePrivateDnsIfDisabled(context)
+            restorePrivateDns(context)
         }
     }
 
@@ -1643,24 +1217,22 @@ object GameModeManager {
     fun setBlockBatterySaverLive(context: Context, enabled: Boolean) {
         if (enabled) {
             runCatching {
-                if (snapshottedLowPowerTriggerLevel == null) {
-                    snapshottedLowPowerTriggerLevel = Settings.Global.getInt(context.contentResolver, "low_power_trigger_level", 0)
-                }
-                if (snapshottedLowPower == null) {
-                    snapshottedLowPower = Settings.Global.getInt(context.contentResolver, "low_power", 0)
-                }
-                persistBatterySaverSnapshot(context, snapshottedLowPower ?: 0, snapshottedLowPowerTriggerLevel ?: 0)
-                ShellUtils.runCommand(context, "settings put global low_power_trigger_level 0 && settings put global low_power 0 && cmd power set-mode 0")
+                SystemSettingSnapshotManager.apply(
+                    context = context,
+                    settings = ManagedSettingsRegistry.BATTERY_SAVER_GROUP,
+                    extraTailCommands = listOf("cmd power set-mode 0"),
+                )
             }
         } else {
-            val prevTrigger = snapshottedLowPowerTriggerLevel ?: 0
-            ShellUtils.runCommand(context, "settings put global low_power_trigger_level $prevTrigger")
-            if (snapshottedLowPower == 1) {
-                ShellUtils.runCommand(context, "settings put global low_power 1 && cmd power set-mode 1")
+            val ids = ManagedSettingsRegistry.BATTERY_SAVER_GROUP.map { it.id }.toSet()
+            val snapshottedValues = ids.associateWith { id ->
+                SystemSettingSnapshotManager.getSnapshottedValue(context, id) ?: SystemSettingSnapshotManager.UNSET_SENTINEL
             }
-            snapshottedLowPowerTriggerLevel = null
-            snapshottedLowPower = null
-            clearBatterySaverSnapshot(context)
+            SystemSettingSnapshotManager.restore(
+                context = context,
+                ids = ids,
+                extraTailCommands = buildRestoreTailCommands(snapshottedValues),
+            )
         }
     }
 
