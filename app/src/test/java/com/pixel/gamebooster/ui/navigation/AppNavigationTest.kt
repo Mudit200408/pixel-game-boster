@@ -175,6 +175,28 @@ class AppNavigationTest {
     }
 
     @Test
+    fun diagnosticsNavigationStateTransitionsCorrectly() {
+        val navState = AppNavigationState(initialScreen = AppScreen.MAIN)
+        assertFalse(navState.isShowingDiagnostics)
+
+        navState.openDiagnostics()
+        assertTrue("Diagnostics sub-page should be showing", navState.isShowingDiagnostics)
+
+        navState.backFromDiagnostics()
+        assertFalse("Diagnostics sub-page should no longer be showing", navState.isShowingDiagnostics)
+    }
+
+    @Test
+    fun navigatingAwayFromMainResetsDiagnosticsState() {
+        val navState = AppNavigationState(initialScreen = AppScreen.MAIN)
+        navState.openDiagnostics()
+        assertTrue(navState.isShowingDiagnostics)
+
+        navState.navigateTo(AppScreen.PERMISSIONS)
+        assertFalse("Navigating away from main should reset diagnostics state", navState.isShowingDiagnostics)
+    }
+
+    @Test
     fun mainTabValuesContainGamesAndOverlay() {
         val tabs = MainTab.values()
         assertEquals(2, tabs.size)

@@ -77,6 +77,12 @@ class SettingsRepository(
         const val KEY_SUSPENDED_APPS = "suspended_user_packages"
         const val KEY_RESTRICT_BACKGROUND_APPS = "restrict_background_apps"
         const val KEY_SUSPENDED_SERVICES = "suspended_system_services"
+        const val KEY_SESSION_DIAGNOSTICS_ENABLED = "session_diagnostics_enabled"
+        const val KEY_DIAGNOSTICS_AUTO_STOP_ENABLED = "diagnostics_auto_stop_enabled"
+        const val KEY_DIAGNOSTICS_AUTO_STOP_MINUTES = "diagnostics_auto_stop_minutes"
+        const val DEFAULT_DIAGNOSTICS_AUTO_STOP_MINUTES = 45
+        const val KEY_DIAGNOSTICS_GRACE_PERIOD_MINUTES = "diagnostics_grace_period_minutes"
+        const val DEFAULT_DIAGNOSTICS_GRACE_PERIOD_MINUTES = 1
 
         // Default system services to suspend
         val DEFAULT_SERVICES = setOf(
@@ -150,6 +156,14 @@ class SettingsRepository(
     val suspendedApps = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet() ?: emptySet())
     val isRestrictBackgroundApps = MutableStateFlow(prefs.getBoolean(KEY_RESTRICT_BACKGROUND_APPS, false))
     val suspendedServices = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_SERVICES, DEFAULT_SERVICES)?.toSet() ?: DEFAULT_SERVICES)
+    val isSessionDiagnosticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_SESSION_DIAGNOSTICS_ENABLED, false))
+    val isDiagnosticsAutoStopEnabled = MutableStateFlow(prefs.getBoolean(KEY_DIAGNOSTICS_AUTO_STOP_ENABLED, true))
+    val diagnosticsAutoStopMinutes = MutableStateFlow(
+        prefs.getInt(KEY_DIAGNOSTICS_AUTO_STOP_MINUTES, DEFAULT_DIAGNOSTICS_AUTO_STOP_MINUTES).coerceIn(20, 60)
+    )
+    val diagnosticsGracePeriodMinutes = MutableStateFlow(
+        prefs.getInt(KEY_DIAGNOSTICS_GRACE_PERIOD_MINUTES, DEFAULT_DIAGNOSTICS_GRACE_PERIOD_MINUTES).coerceIn(1, 5)
+    )
 
     // Strong reference retention against WeakHashMap garbage collection in SharedPreferencesImpl
     private val preferenceChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -317,6 +331,28 @@ class SettingsRepository(
     fun setDisablePrivateDns(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DISABLE_PRIVATE_DNS, enabled).apply()
         isDisablePrivateDns.value = enabled
+    }
+
+    fun setSessionDiagnosticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SESSION_DIAGNOSTICS_ENABLED, enabled).apply()
+        isSessionDiagnosticsEnabled.value = enabled
+    }
+
+    fun setDiagnosticsAutoStopEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DIAGNOSTICS_AUTO_STOP_ENABLED, enabled).apply()
+        isDiagnosticsAutoStopEnabled.value = enabled
+    }
+
+    fun setDiagnosticsAutoStopMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(20, 60)
+        prefs.edit().putInt(KEY_DIAGNOSTICS_AUTO_STOP_MINUTES, clamped).apply()
+        diagnosticsAutoStopMinutes.value = clamped
+    }
+
+    fun setDiagnosticsGracePeriodMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(1, 5)
+        prefs.edit().putInt(KEY_DIAGNOSTICS_GRACE_PERIOD_MINUTES, clamped).apply()
+        diagnosticsGracePeriodMinutes.value = clamped
     }
 
     fun addGame(pkg: String) {

@@ -17,8 +17,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.pixel.gamebooster.data.repository.SettingsRepository
+import com.pixel.gamebooster.diagnostics.SessionDiagnosticsManager
 import com.pixel.gamebooster.interruption.DNDManager
 import com.pixel.gamebooster.services.AppDetectionService
+import com.pixel.gamebooster.services.DiagnosticsNotificationService
 import com.pixel.gamebooster.ui.navigation.AppNavigation
 import com.pixel.gamebooster.ui.theme.PixelGameBoosterTheme
 import com.pixel.gamebooster.utils.GameModeManager
@@ -32,6 +34,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val repo = remember { SettingsRepository.getInstance(applicationContext) }
             val isBoosterEnabled by repo.isBoosterEnabled.collectAsState()
+            val isSessionDiagnosticsEnabled by repo.isSessionDiagnosticsEnabled.collectAsState()
 
             LaunchedEffect(Unit) {
                 PermissionHelper.initShizuku {
@@ -41,11 +44,19 @@ class MainActivity : ComponentActivity() {
                 DNDManager.ensureDndAccessAndRegisterRule(applicationContext)
             }
 
+            LaunchedEffect(isSessionDiagnosticsEnabled) {
+                DiagnosticsNotificationService.sync(applicationContext, isSessionDiagnosticsEnabled)
+                if (!isSessionDiagnosticsEnabled) {
+                    SessionDiagnosticsManager.stopImmediately(applicationContext)
+                }
+            }
+
             LaunchedEffect(isBoosterEnabled) {
                 if (repo.hasCompletedOnboarding.value) {
                     if (isBoosterEnabled && PermissionHelper.hasUsageStatsPermission(applicationContext)) {
                         AppDetectionService.start(applicationContext)
                     } else if (!isBoosterEnabled) {
+                        SessionDiagnosticsManager.stopImmediately(applicationContext)
                         AppDetectionService.stop(applicationContext)
                         if (GameModeManager.isGameModeActive) {
                             GameModeManager.activeGamePackage?.let { pkg ->

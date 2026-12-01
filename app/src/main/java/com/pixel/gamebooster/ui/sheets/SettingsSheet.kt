@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -93,6 +95,7 @@ private data class PermissionItem(
 fun SettingsSheet(
     repo: SettingsRepository,
     onDismissRequest: () -> Unit,
+    onNavigateToDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -353,7 +356,7 @@ fun SettingsSheet(
                         checked = isTactileHaptics,
                         onCheckedChange = { repo.setTactileHaptics(it) },
                         index = 0,
-                        count = 2,
+                        count = 3,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_game_mode_toast_title),
@@ -362,7 +365,26 @@ fun SettingsSheet(
                         checked = isGameModeToastEnabled,
                         onCheckedChange = { repo.setGameModeToastEnabled(it) },
                         index = 1,
-                        count = 2,
+                        count = 3,
+                    )
+                    IconToggleItem(
+                        title = stringResource(R.string.settings_diagnostics_title),
+                        subtitle = stringResource(R.string.settings_diagnostics_desc),
+                        icon = Icons.Rounded.BugReport,
+                        showToggle = false,
+                        onClick = {
+                            onDismissRequest()
+                            onNavigateToDiagnostics()
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        index = 2,
+                        count = 3,
                     )
                 }
             }

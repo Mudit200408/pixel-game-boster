@@ -64,6 +64,9 @@ class AppDetectionService : Service() {
         GameModeManager.init(this)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
+        if (settingsRepository.isSessionDiagnosticsEnabled.value) {
+            DiagnosticsNotificationService.start(this)
+        }
         isRunning = true
         startPolling()
     }

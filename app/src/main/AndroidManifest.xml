@@ -61,6 +61,16 @@
         </service>
 
         <service
+            android:name=".services.DiagnosticsNotificationService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent status notification while session diagnostics logging is enabled" />
+        </service>
+
+        <service
             android:name=".services.GameBoosterAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
