@@ -53,8 +53,8 @@ class ScreenRecordService : Service() {
 
     companion object {
         private const val TAG = "ScreenRecordService"
-        private const val NOTIFICATION_ID = 2001
-        private const val COMPLETED_NOTIFICATION_ID = 2002
+        private const val NOTIFICATION_ID = 2003
+        private const val COMPLETED_NOTIFICATION_ID = 2004
         private const val CHANNEL_ID = "screen_recording_channel"
 
         const val ACTION_START = "com.pixel.gamebooster.recording.START"
@@ -275,12 +275,17 @@ class ScreenRecordService : Service() {
             // 5. Start Internal Audio Recording if requested
             if (isMuxingRequired) {
                 val audioOutFile = File(cacheDir, "temp_aud_$timestamp.mp4").also { tempAudioFile = it }
-                internalAudioRecorder = InternalAudioRecorder(
+                val recorderInstance = InternalAudioRecorder(
                     mediaProjection = projection,
                     outputFile = audioOutFile,
                     includeMic = activeAudioSource == RecordAudioSource.BOTH,
-                ).apply {
-                    start()
+                )
+                if (recorderInstance.start()) {
+                    internalAudioRecorder = recorderInstance
+                } else {
+                    Log.w(TAG, "InternalAudioRecorder failed to start; falling back to video-only output")
+                    audioOutFile.delete()
+                    tempAudioFile = null
                 }
             }
 
@@ -338,8 +343,7 @@ class ScreenRecordService : Service() {
             }
         }
 
-        // Stop internal audio recorder
-        internalAudioRecorder?.stop()
+        val audioRecorder = internalAudioRecorder
         internalAudioRecorder = null
 
         val recorder = mediaRecorder
@@ -355,7 +359,12 @@ class ScreenRecordService : Service() {
         val tempAud = tempAudioFile
 
         serviceScope.launch(Dispatchers.IO) {
-            // Stop video recorder on IO thread so IMediaRecorder.stop() never blocks main thread
+            // Stop audio & video recorders on IO thread so blocking stop/join never stalls the main thread
+            try {
+                audioRecorder?.stop()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error stopping internalAudioRecorder", e)
+            }
             try {
                 recorder?.stop()
             } catch (e: Exception) {
@@ -366,8 +375,13 @@ class ScreenRecordService : Service() {
             projection?.stop()
 
             if (targetFile != null) {
-                if (tempVid != null && tempAud != null && tempVid.exists() && tempAud.exists()) {
-                    ScreenRecordingMuxer.mux(tempVid, tempAud, targetFile)
+                if (tempVid != null && tempVid.exists()) {
+                    if (tempAud != null && tempAud.exists() && tempAud.length() > 0L) {
+                        ScreenRecordingMuxer.mux(tempVid, tempAud, targetFile)
+                    } else {
+                        runCatching { tempVid.copyTo(targetFile, overwrite = true) }
+                            .onFailure { Log.e(TAG, "Failed to preserve video-only fallback file", it) }
+                    }
                 }
 
                 if (targetFile.exists()) {
@@ -490,6 +504,8 @@ class ScreenRecordService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         stopRecordingInternal()
-        serviceScope.cancel()
+        if (!isStopping && !isRecording.value && mediaRecorder == null) {
+            serviceScope.cancel()
+        }
     }
 }
