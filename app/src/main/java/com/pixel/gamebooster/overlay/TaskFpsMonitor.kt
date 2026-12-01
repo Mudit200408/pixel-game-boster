@@ -61,10 +61,6 @@ object TaskFpsMonitor {
             return false
         }
 
-        if (activeTaskId == taskId && activeCallbackProxy != null) {
-            return true
-        }
-
         unregister()
 
         return try {

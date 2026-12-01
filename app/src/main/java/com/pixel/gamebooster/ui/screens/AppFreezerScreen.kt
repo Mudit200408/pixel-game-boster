@@ -3,6 +3,7 @@ package com.pixel.gamebooster.ui.screens
 import android.content.Context
 import android.content.pm.PackageManager
 import android.view.View
+import com.pixel.gamebooster.utils.GameModeManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -97,12 +98,16 @@ fun AppFreezerScreen(
                 suspendedApps = currentProfile.suspendedApps - pkg,
             )
             scope.launch {
-                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
+                if (GameModeManager.isGameModeActive) {
+                    ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
+                }
                 repo.saveProfile(updated)
             }
         } else {
             scope.launch {
-                ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
+                if (GameModeManager.isGameModeActive) {
+                    ShellUtils.runCommand(context, "cmd package unsuspend --user 0 $pkg && cmd package unstop --user 0 $pkg && cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow")
+                }
                 repo.setSuspendedApps(suspendedApps - pkg)
             }
         }

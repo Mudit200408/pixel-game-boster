@@ -152,7 +152,7 @@ object PermissionHelper {
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        context.startActivity(intent)
+        runCatching { context.startActivity(intent) }
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
