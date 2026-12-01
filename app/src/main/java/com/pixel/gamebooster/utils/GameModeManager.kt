@@ -226,24 +226,21 @@ object GameModeManager {
         val restrictedBgApps = prefs.getStringSet(KEY_RESTRICTED_BG_APPS, emptySet())?.toSet().orEmpty()
         if ((apps.isNotEmpty() || services.isNotEmpty() || restrictedBgApps.isNotEmpty()) && !isGameModeActive) {
             Log.w(TAG, "Detected dangling suspended apps/services (${apps.size} apps, ${services.size} services, ${restrictedBgApps.size} bg-restricted). Recovering...")
-            scope.launch {
-                if (apps.isNotEmpty()) {
-                    val unsuspendCmd = apps.joinToString(" && ") { pkg ->
-                        val q = shellQuote(pkg)
-                        "cmd package unsuspend --user 0 $q && cmd package unstop --user 0 $q"
-                    }
-                    ShellUtils.runCommand(context, unsuspendCmd)
+            val cmds = mutableListOf<String>()
+            apps.forEach { pkg ->
+                val q = shellQuote(pkg)
+                cmds.add("cmd package unsuspend --user 0 $q")
+                cmds.add("cmd package unstop --user 0 $q")
+            }
+            restrictedBgApps.forEach { pkg ->
+                cmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
+            }
+            cmds.addAll(buildSystemServiceCommands(services, suspend = false))
+            if (cmds.isNotEmpty()) {
+                ShellUtils.runCommand(context, cmds.joinToString("; ")) { success ->
+                    if (success) clearSuspendedPackagesSnapshot(context)
                 }
-                if (restrictedBgApps.isNotEmpty()) {
-                    val allowBgCmd = restrictedBgApps.joinToString(" && ") { pkg ->
-                        "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
-                    }
-                    ShellUtils.runCommand(context, allowBgCmd)
-                }
-                val sysCmds = buildSystemServiceCommands(services, suspend = false)
-                if (sysCmds.isNotEmpty()) {
-                    ShellUtils.runCommand(context, sysCmds.joinToString(" && "))
-                }
+            } else {
                 clearSuspendedPackagesSnapshot(context)
             }
         }
@@ -348,16 +345,18 @@ object GameModeManager {
         Log.d(TAG, "Entering Game Mode for $packageName")
 
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-        if (gameWakeLock == null && pm != null) {
+        if (pm != null) {
             runCatching {
-                @Suppress("DEPRECATION")
-                gameWakeLock = pm.newWakeLock(
-                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
-                    "pixelgamebooster:game_mode_wake_lock"
-                ).apply {
-                    setReferenceCounted(false)
-                    acquire(2 * 60 * 60 * 1000L) // Safety timeout: 2 hours max
+                if (gameWakeLock == null) {
+                    @Suppress("DEPRECATION")
+                    gameWakeLock = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ON_AFTER_RELEASE,
+                        "pixelgamebooster:game_mode_wake_lock",
+                    ).apply {
+                        setReferenceCounted(false)
+                    }
                 }
+                gameWakeLock?.acquire(2 * 60 * 60 * 1000L) // Safety timeout: 2 hours max
                 Log.d(TAG, "Acquired game mode screen wake lock")
             }
         }
@@ -455,9 +454,9 @@ object GameModeManager {
             val appsToSuspend = profile.suspendedApps.filterTo(mutableSetOf()) { it != packageName }
             activeGameSuspendedApps = appsToSuspend
             if (appsToSuspend.isNotEmpty()) {
-                val suspendCmd = appsToSuspend.joinToString(" && ") { pkg ->
+                val suspendCmd = appsToSuspend.joinToString("; ") { pkg ->
                     val q = shellQuote(pkg)
-                    "cmd package suspend --user 0 $q && am force-stop $q"
+                    "cmd package suspend --user 0 $q; am force-stop $q"
                 }
                 ShellUtils.runCommand(context, suspendCmd)
                 Log.d(TAG, "Suspended ${appsToSuspend.size} user background apps: $appsToSuspend")
@@ -467,19 +466,28 @@ object GameModeManager {
             val appsToRestrictBg = if (profile.restrictBackgroundApps) appsToSuspend else emptySet()
             activeGameRestrictedBgApps = appsToRestrictBg
             if (appsToRestrictBg.isNotEmpty()) {
-                val restrictBgCmd = appsToRestrictBg.joinToString(" && ") { pkg ->
+                val restrictBgCmd = appsToRestrictBg.joinToString("; ") { pkg ->
                     "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND ignore"
                 }
                 ShellUtils.runCommand(context, restrictBgCmd)
                 Log.d(TAG, "Restricted background execution for ${appsToRestrictBg.size} apps")
             }
 
-            // 7. Freeze system services
-            val servicesToSuspend = repo.suspendedServices.value
+            // 7. Freeze system services (skip services already disabled before launch)
+            val alreadyDisabledOutput = ShellUtils.runCommandWithOutput(context, "pm list packages -d")
+            val alreadyDisabledPkgs = alreadyDisabledOutput
+                ?.lineSequence()
+                ?.mapNotNull { it.trim().removePrefix("package:").takeIf { p -> p.isNotEmpty() } }
+                ?.toSet()
+                ?: emptySet()
+            val servicesToSuspend = repo.suspendedServices.value.filterTo(mutableSetOf()) { key ->
+                !alreadyDisabledPkgs.contains(key) &&
+                    !(key == "com.google.android.apps.turbo" && alreadyDisabledPkgs.contains("com.google.android.turboadapter"))
+            }
             persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend, appsToRestrictBg)
             val sysCmds = buildSystemServiceCommands(servicesToSuspend, suspend = true)
             if (sysCmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, sysCmds.joinToString(" && "))
+                ShellUtils.runCommand(context, sysCmds.joinToString("; "))
             }
 
             // 8. Game Manager intervention
@@ -487,6 +495,12 @@ object GameModeManager {
             didApplyGameIntervention = true
 
             // 9. Wi-Fi Latency Stabilization & Dual WifiLocks
+            if (!profile.stabilizeWifi || !profile.wifiLowLatency) {
+                wifiHighPerfLock?.let { runCatching { if (it.isHeld) it.release() } }
+                wifiHighPerfLock = null
+                wifiLowLatencyLock?.let { runCatching { if (it.isHeld) it.release() } }
+                wifiLowLatencyLock = null
+            }
             if (profile.stabilizeWifi) {
                 try {
                     val wm = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -641,6 +655,11 @@ object GameModeManager {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to suppress battery saver", e)
                 }
+            } else {
+                batterySaverReceiver?.let {
+                    runCatching { context.applicationContext.unregisterReceiver(it) }
+                }
+                batterySaverReceiver = null
             }
 
             // 12. Pause Master Auto-Sync
@@ -839,40 +858,37 @@ object GameModeManager {
                 didApplyGameIntervention = false
             }
 
-            // 2. Unsuspend user apps
-            val suspended = if (activeGameSuspendedApps.isNotEmpty()) {
-                activeGameSuspendedApps
-            } else {
-                try {
-                    repo.getEffectiveProfile(gamePackage).suspendedApps
-                } catch (e: Exception) {
-                    repo.suspendedApps.value
-                }
+            // 2. Unsuspend user apps, restore AppOps, and re-enable snapshotted system services
+            val prefs = getPrefs(context)
+            val suspended = activeGameSuspendedApps.ifEmpty {
+                prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet().orEmpty()
             }
-            if (suspended.isNotEmpty()) {
-                val unsuspendCmd = suspended.joinToString(" && ") { pkg ->
-                    val q = shellQuote(pkg)
-                    "cmd package unsuspend --user 0 $q && cmd package unstop --user 0 $q"
-                }
-                ShellUtils.runCommand(context, unsuspendCmd)
+            val restrictedBg = activeGameRestrictedBgApps.ifEmpty {
+                prefs.getStringSet(KEY_RESTRICTED_BG_APPS, emptySet())?.toSet().orEmpty()
             }
+            val servicesToRestore = prefs.getStringSet(KEY_SUSPENDED_SERVICES, emptySet())?.toSet().orEmpty()
+
+            val pkgRestoreCmds = mutableListOf<String>()
+            suspended.forEach { pkg ->
+                val q = shellQuote(pkg)
+                pkgRestoreCmds.add("cmd package unsuspend --user 0 $q")
+                pkgRestoreCmds.add("cmd package unstop --user 0 $q")
+            }
+            restrictedBg.forEach { pkg ->
+                pkgRestoreCmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
+            }
+            pkgRestoreCmds.addAll(buildSystemServiceCommands(servicesToRestore, suspend = false))
+
             activeGameSuspendedApps = emptySet()
+            activeGameRestrictedBgApps = emptySet()
 
-            // 2b. Restore background AppOps restriction
-            if (activeGameRestrictedBgApps.isNotEmpty()) {
-                val allowBgCmd = activeGameRestrictedBgApps.joinToString(" && ") { pkg ->
-                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
+            if (pkgRestoreCmds.isNotEmpty()) {
+                ShellUtils.runCommand(context, pkgRestoreCmds.joinToString("; ")) { success ->
+                    if (success) clearSuspendedPackagesSnapshot(context)
                 }
-                ShellUtils.runCommand(context, allowBgCmd)
-                activeGameRestrictedBgApps = emptySet()
+            } else {
+                clearSuspendedPackagesSnapshot(context)
             }
-
-            // 3. Re-enable system services
-            val restoreSysCmds = buildSystemServiceCommands(repo.suspendedServices.value, suspend = false)
-            if (restoreSysCmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, restoreSysCmds.joinToString(" && "))
-            }
-            clearSuspendedPackagesSnapshot(context)
 
             // 4. Restore Display Preferred Mode (refresh rate Settings.* keys are restored in step 6 below)
             if (didLockDisplayPreferredMode) {
@@ -908,7 +924,6 @@ object GameModeManager {
             notifiedBattery5 = false
 
             // 6. Restore all snapshotted Settings.* keys (including any toggled live mid-game)
-            val prefs = getPrefs(context)
             val activeIds = SystemSettingSnapshotManager.getActiveIds(context)
             val snapshottedValues = activeIds.associateWith { id ->
                 SystemSettingSnapshotManager.getSnapshottedValue(context, id) ?: SystemSettingSnapshotManager.UNSET_SENTINEL
@@ -1326,28 +1341,42 @@ object GameModeManager {
             activeGameSuspendedApps = safeApps
             safeApps.forEach { pkg ->
                 val q = shellQuote(pkg)
-                cmds.add("cmd package suspend --user 0 $q && am force-stop $q")
+                cmds.add("cmd package suspend --user 0 $q")
+                cmds.add("am force-stop $q")
+            }
+            cmds.addAll(buildSystemServiceCommands(services, suspend = true))
+            persistSuspendedPackagesSnapshot(context, safeApps, services, activeGameRestrictedBgApps)
+            if (cmds.isNotEmpty()) {
+                ShellUtils.runCommand(context, cmds.joinToString("; "))
             }
         } else {
-            val toUnsuspend = activeGameSuspendedApps.ifEmpty { safeApps }
+            val prefs = getPrefs(context)
+            val toUnsuspend = activeGameSuspendedApps.ifEmpty {
+                prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet().orEmpty().ifEmpty { safeApps }
+            }
+            val toAllowBg = activeGameRestrictedBgApps.ifEmpty {
+                prefs.getStringSet(KEY_RESTRICTED_BG_APPS, emptySet())?.toSet().orEmpty()
+            }
+            val servicesToRestore = prefs.getStringSet(KEY_SUSPENDED_SERVICES, emptySet())?.toSet().orEmpty().ifEmpty { services }
+
             toUnsuspend.forEach { pkg ->
                 val q = shellQuote(pkg)
-                cmds.add("cmd package unsuspend --user 0 $q && cmd package unstop --user 0 $q")
+                cmds.add("cmd package unsuspend --user 0 $q")
+                cmds.add("cmd package unstop --user 0 $q")
             }
+            toAllowBg.forEach { pkg ->
+                cmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow")
+            }
+            cmds.addAll(buildSystemServiceCommands(servicesToRestore, suspend = false))
             activeGameSuspendedApps = emptySet()
-
-            // 2b. Restore background AppOps restriction
-            if (activeGameRestrictedBgApps.isNotEmpty()) {
-                val allowBgCmd = activeGameRestrictedBgApps.joinToString(" && ") { pkg ->
-                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND allow"
+            activeGameRestrictedBgApps = emptySet()
+            if (cmds.isNotEmpty()) {
+                ShellUtils.runCommand(context, cmds.joinToString("; ")) { success ->
+                    if (success) clearSuspendedPackagesSnapshot(context)
                 }
-                ShellUtils.runCommand(context, allowBgCmd)
-                activeGameRestrictedBgApps = emptySet()
+            } else {
+                clearSuspendedPackagesSnapshot(context)
             }
-        }
-        cmds.addAll(buildSystemServiceCommands(services, suspend = suspended))
-        if (cmds.isNotEmpty()) {
-            ShellUtils.runCommand(context, cmds.joinToString(" && "))
         }
     }
 }
