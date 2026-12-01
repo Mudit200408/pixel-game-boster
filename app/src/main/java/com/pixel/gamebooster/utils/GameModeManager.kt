@@ -50,9 +50,12 @@ object GameModeManager {
 
     private var didLockDisplayPreferredMode = false
     private var didApplyGameIntervention = false
+    private var didEnableFixedPerformanceMode = false
     private var didLockWifiNetworkSelection = false
     private var didDisableIpReachDisconnect = false
     private var didDisableAirSync = false
+    private var lastThermalRefreshTargetHz: Int = 0
+    private var thermalStatusListener: PowerManager.OnThermalStatusChangedListener? = null
 
     private var activeGameSuspendedApps: Set<String> = emptySet()
     private var activeGameRestrictedBgApps: Set<String> = emptySet()
@@ -149,6 +152,7 @@ object GameModeManager {
     private const val KEY_NETPOLICY_PREV_RESTRICTED = "netpolicy_prev_restricted"
     private const val KEY_NETPOLICY_ADDED_WHITELIST_UIDS = "netpolicy_added_whitelist_uids"
     private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
+    private const val KEY_FIXED_PERF_MODE_ACTIVE = "fixed_perf_mode_active"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -384,6 +388,103 @@ object GameModeManager {
         restoreNetPolicyRestriction(context)
     }
 
+    fun recoverLeakedFixedPerformanceMode(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) return
+        Log.w(TAG, "Detected dangling fixed performance mode. Recovering...")
+        setFixedPerformanceMode(context, enabled = false)
+    }
+
+    private fun setFixedPerformanceMode(context: Context, enabled: Boolean) {
+        val prefs = getPrefs(context)
+        if (enabled) {
+            prefs.edit().putBoolean(KEY_FIXED_PERF_MODE_ACTIVE, true).apply()
+            didEnableFixedPerformanceMode = true
+            ShellUtils.runCommand(context, "cmd power set-fixed-performance-mode-enabled true")
+        } else {
+            didEnableFixedPerformanceMode = false
+            ShellUtils.runCommand(context, "cmd power set-fixed-performance-mode-enabled false") { success ->
+                if (success) {
+                    prefs.edit().remove(KEY_FIXED_PERF_MODE_ACTIVE).apply()
+                }
+            }
+        }
+    }
+
+    private fun currentThermalStatus(context: Context): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0
+        return runCatching {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+        }.getOrDefault(0)
+    }
+
+    private fun thermalStatusToTargetHz(status: Int): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 120
+        return when {
+            status >= PowerManager.THERMAL_STATUS_SEVERE -> 60
+            status == PowerManager.THERMAL_STATUS_MODERATE -> 90
+            else -> 120
+        }
+    }
+
+    private fun applyThermalAwareRefreshRate(context: Context, thermalStatus: Int) {
+        val targetHz = thermalStatusToTargetHz(thermalStatus)
+        if (targetHz == lastThermalRefreshTargetHz && didLockDisplayPreferredMode) return
+        lastThermalRefreshTargetHz = targetHz
+        RefreshRateUtils.applyFixedRefreshRate(context, targetHz.toFloat())
+        RefreshRateUtils.lockPreferredDisplayMode(context, targetHz)
+        didLockDisplayPreferredMode = true
+        persistDisplayModeSnapshot(context)
+        Log.d(TAG, "Applied thermal-aware refresh rate: ${targetHz}Hz (thermalStatus=$thermalStatus)")
+    }
+
+    private fun unregisterThermalListener(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            thermalStatusListener?.let { listener ->
+                runCatching {
+                    val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    pm?.removeThermalStatusListener(listener)
+                }
+            }
+        }
+        thermalStatusListener = null
+        lastThermalRefreshTargetHz = 0
+    }
+
+    private fun registerThermalListener(
+        context: Context,
+        lockRefreshRate: Boolean,
+        fixedPerfRequested: Boolean,
+    ) {
+        unregisterThermalListener(context)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (!lockRefreshRate && !fixedPerfRequested) return
+        val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
+        val appContext = context.applicationContext
+        val listener = PowerManager.OnThermalStatusChangedListener { status ->
+            if (!isGameModeActive) return@OnThermalStatusChangedListener
+            scope.launch {
+                if (lockRefreshRate) {
+                    runCatching { applyThermalAwareRefreshRate(appContext, status) }
+                }
+                if (fixedPerfRequested) {
+                    if (status >= PowerManager.THERMAL_STATUS_SEVERE && didEnableFixedPerformanceMode) {
+                        Log.w(TAG, "Thermal status=$status >= SEVERE; stepping down fixed performance mode")
+                        setFixedPerformanceMode(appContext, enabled = false)
+                    } else if (status <= PowerManager.THERMAL_STATUS_LIGHT && !didEnableFixedPerformanceMode) {
+                        setFixedPerformanceMode(appContext, enabled = true)
+                    }
+                }
+            }
+        }
+        runCatching {
+            pm.addThermalStatusListener(listener)
+            thermalStatusListener = listener
+        }
+    }
+
     private fun applyNetPolicyRestriction(context: Context, gamePackage: String) {
         val prefs = getPrefs(context)
         if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
@@ -473,6 +574,7 @@ object GameModeManager {
         recoverLeakedAutoSync(context)
         recoverLeakedAirSync(context)
         recoverLeakedNetPolicy(context)
+        recoverLeakedFixedPerformanceMode(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -576,13 +678,11 @@ object GameModeManager {
                 restoreBackGestureLock(context)
             }
 
-            // 3. Fixed 120Hz Refresh Rate & Preferred Mode
+            // 3. Thermal-Aware Refresh Rate (120/90/60Hz) & Preferred Mode
             if (profile.lockRefreshRate) {
                 try {
-                    RefreshRateUtils.applyFixedRefreshRate(context, 120f)
-                    RefreshRateUtils.lockPreferredDisplayMode(context, 120)
-                    didLockDisplayPreferredMode = true
-                    persistDisplayModeSnapshot(context)
+                    val thermalStatus = currentThermalStatus(context)
+                    applyThermalAwareRefreshRate(context, thermalStatus)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate lock", e)
                 }
@@ -590,11 +690,18 @@ object GameModeManager {
                 try {
                     RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = didLockDisplayPreferredMode)
                     didLockDisplayPreferredMode = false
+                    lastThermalRefreshTargetHz = 0
                     clearDisplayModeSnapshot(context)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed refresh rate unlock on game switch", e)
                 }
             }
+            val fixedPerfRequested = profile.interventionMode == 2
+            registerThermalListener(
+                context = context,
+                lockRefreshRate = profile.lockRefreshRate,
+                fixedPerfRequested = fixedPerfRequested,
+            )
 
             // 4. Memory Purge
             if (profile.boostRam) {
@@ -650,9 +757,17 @@ object GameModeManager {
                 ShellUtils.runCommand(context, sysCmds.joinToString("; "))
             }
 
-            // 8. Game Manager intervention
+            // 8. Game Manager intervention + Fixed Performance Mode
             applyGameIntervention(context, packageName, profile.interventionMode, profile.fpsOverride)
             didApplyGameIntervention = true
+            val thermalStatusNow = currentThermalStatus(context)
+            val allowFixedPerfNow = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                thermalStatusNow < PowerManager.THERMAL_STATUS_SEVERE
+            if (fixedPerfRequested && allowFixedPerfNow) {
+                setFixedPerformanceMode(context, enabled = true)
+            } else if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
+                setFixedPerformanceMode(context, enabled = false)
+            }
 
             // 9. Wi-Fi Latency Stabilization & Dual WifiLocks
             if (!profile.stabilizeWifi || !profile.wifiLowLatency) {
@@ -1012,7 +1127,11 @@ object GameModeManager {
                 Log.e(TAG, "Failed to restore DND interruption policy", e)
             }
 
-            // 1. Reset Game Manager intervention
+            // 1. Reset Game Manager intervention & Fixed Performance Mode
+            unregisterThermalListener(context)
+            if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
+                setFixedPerformanceMode(context, enabled = false)
+            }
             if (didApplyGameIntervention || getPrefs(context).contains(KEY_INTERVENED_GAME_PKG)) {
                 val prefs = getPrefs(context)
                 val pkgToReset = prefs.getString(KEY_INTERVENED_GAME_PKG, gamePackage) ?: gamePackage
