@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -105,6 +106,7 @@ private data class PermissionItem(
 fun SettingsSheet(
     repo: SettingsRepository,
     onDismissRequest: () -> Unit,
+    onNavigateToDiagnostics: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -376,7 +378,7 @@ fun SettingsSheet(
                         checked = isTactileHaptics,
                         onCheckedChange = { repo.setTactileHaptics(it) },
                         index = 0,
-                        count = 2,
+                        count = 3,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_game_mode_toast_title),
@@ -385,7 +387,43 @@ fun SettingsSheet(
                         checked = isGameModeToastEnabled,
                         onCheckedChange = { repo.setGameModeToastEnabled(it) },
                         index = 1,
-                        count = 3,
+                        count = 4,
+                    )
+                    IconToggleItem(
+                        title = stringResource(R.string.settings_diagnostics_title),
+                        subtitle = stringResource(R.string.settings_diagnostics_desc),
+                        icon = Icons.Rounded.BugReport,
+                        showToggle = false,
+                        onClick = {
+                            onDismissRequest()
+                            onNavigateToDiagnostics()
+                        },
+                        trailingContent = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.diagnostics_beta_tag),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        index = 2,
+                        count = 4,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_ota_title),
@@ -437,8 +475,8 @@ fun SettingsSheet(
                                 )
                             }
                         },
-                        index = 2,
-                        count = 3,
+                        index = 3,
+                        count = 4,
                     )
                 }
             }

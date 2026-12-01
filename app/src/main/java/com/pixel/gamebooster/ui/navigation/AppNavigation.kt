@@ -94,6 +94,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.data.repository.SettingsRepository
 import com.pixel.gamebooster.ui.screens.AppFreezerScreen
+import com.pixel.gamebooster.ui.screens.DiagnosticsScreen
 import com.pixel.gamebooster.ui.screens.DisplayScreen
 import com.pixel.gamebooster.ui.screens.GameLibraryScreen
 import com.pixel.gamebooster.ui.screens.GameScanningSetupScreen
@@ -220,6 +221,9 @@ class AppNavigationState(
     var isShowingOverlayGestures: Boolean = false
         private set
 
+    var isShowingDiagnostics: Boolean = false
+        private set
+
     fun openScreenRecording() {
         isShowingScreenRecording = true
     }
@@ -244,6 +248,14 @@ class AppNavigationState(
         isShowingOverlayGestures = false
     }
 
+    fun openDiagnostics() {
+        isShowingDiagnostics = true
+    }
+
+    fun backFromDiagnostics() {
+        isShowingDiagnostics = false
+    }
+
     fun navigateTo(screen: AppScreen) {
         currentScreen = screen
         if (screen != AppScreen.MAIN && screen != AppScreen.LIBRARY) {
@@ -251,6 +263,7 @@ class AppNavigationState(
             isShowingScreenRecording = false
             isShowingOverlayLayout = false
             isShowingOverlayGestures = false
+            isShowingDiagnostics = false
         }
     }
 }
@@ -298,13 +311,23 @@ fun AppNavigation(
         mutableStateOf(false)
     }
 
+    var isShowingDiagnostics by rememberSaveable {
+        mutableStateOf(false)
+    }
+
     var isPredictingBack by remember { mutableStateOf(false) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
 
-    // Predictive back gesture for Game Tuning, Screen Recording, Overlay Layout, and Overlay Gestures sub-screens;
+    // Predictive back gesture for Game Tuning, Screen Recording, Overlay Layout, Overlay Gestures, and Diagnostics sub-screens;
     // disabled on root tabs so Android's native predictive back-to-home works.
-    PredictiveBackHandler(enabled = selectedGamePackageForTuning != null || isShowingScreenRecording || isShowingOverlayLayout || isShowingOverlayGestures) { progressFlow ->
+    PredictiveBackHandler(
+        enabled = selectedGamePackageForTuning != null ||
+            isShowingScreenRecording ||
+            isShowingOverlayLayout ||
+            isShowingOverlayGestures ||
+            isShowingDiagnostics,
+    ) { progressFlow ->
         isPredictingBack = true
         try {
             progressFlow.collect { backEvent ->
@@ -313,7 +336,9 @@ fun AppNavigation(
             }
             isPredictingBack = false
             backProgress = 0f
-            if (selectedGamePackageForTuning != null) {
+            if (isShowingDiagnostics) {
+                isShowingDiagnostics = false
+            } else if (selectedGamePackageForTuning != null) {
                 selectedGamePackageForTuning = null
             } else if (isShowingOverlayGestures) {
                 isShowingOverlayGestures = false
@@ -375,10 +400,15 @@ fun AppNavigation(
                     SettingsSheet(
                         repo = repo,
                         onDismissRequest = { showSettingsSheet = false },
+                        onNavigateToDiagnostics = { isShowingDiagnostics = true },
                     )
                 }
 
-                val hasSubScreen = selectedGamePackageForTuning != null || isShowingScreenRecording || isShowingOverlayLayout || isShowingOverlayGestures
+                val hasSubScreen = selectedGamePackageForTuning != null ||
+                    isShowingScreenRecording ||
+                    isShowingOverlayLayout ||
+                    isShowingOverlayGestures ||
+                    isShowingDiagnostics
                 val subScreenModifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
@@ -576,14 +606,26 @@ fun AppNavigation(
                     }
 
                     AnimatedVisibility(
-                        visible = isShowingOverlayGestures && selectedGamePackageForTuning == null,
+                        visible = isShowingOverlayGestures && selectedGamePackageForTuning == null && !isShowingDiagnostics,
                         enter = fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 6 },
                         exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 },
                     ) {
                         OverlayGesturesScreen(
                             repo = repo,
                             onBack = { isShowingOverlayGestures = false },
-                            isAnimationPlaying = isShowingOverlayGestures && selectedGamePackageForTuning == null,
+                            isAnimationPlaying = isShowingOverlayGestures && selectedGamePackageForTuning == null && !isShowingDiagnostics,
+                            modifier = subScreenModifier,
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = isShowingDiagnostics,
+                        enter = fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 6 },
+                        exit = fadeOut(tween(180)) + slideOutHorizontally(tween(220)) { it / 6 },
+                    ) {
+                        DiagnosticsScreen(
+                            repo = repo,
+                            onBack = { isShowingDiagnostics = false },
                             modifier = subScreenModifier,
                         )
                     }

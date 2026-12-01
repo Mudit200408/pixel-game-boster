@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.data.repository.SettingsRepository
+import com.pixel.gamebooster.diagnostics.SessionDiagnosticsManager
 import com.pixel.gamebooster.interruption.DNDManager
 import com.pixel.gamebooster.overlay.GameOverlayManager
 import com.pixel.gamebooster.services.AppDetectionService
@@ -378,6 +379,7 @@ object GameModeManager {
         recoverLeakedPrivateDns(context)
         recoverLeakedAutoBrightness(context)
         recoverLeakedSuspendedPackages(context)
+        runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
 
     fun onGameForeground(context: Context, packageName: String, repo: SettingsRepository) {
@@ -392,6 +394,12 @@ object GameModeManager {
 
         pendingRestoreJob?.cancel()
         pendingRestoreJob = null
+
+        runCatching {
+            if (repo.isSessionDiagnosticsEnabled.value) {
+                SessionDiagnosticsManager.onGameSessionStart(context, packageName, repo)
+            }
+        }
 
         if (isGameModeActive && activeGamePackage == packageName) return
 
@@ -963,6 +971,10 @@ object GameModeManager {
         pendingRestoreJob = null
         GameBoosterAccessibilityService.instance?.resetLastPackage()
         AppDetectionService.instance?.resetLastPackage()
+
+        runCatching {
+            SessionDiagnosticsManager.scheduleGracePeriodStop(context)
+        }
 
         gameWakeLock?.let { lock ->
             runCatching {
