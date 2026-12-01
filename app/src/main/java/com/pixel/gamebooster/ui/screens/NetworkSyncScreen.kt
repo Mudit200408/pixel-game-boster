@@ -60,6 +60,7 @@ fun NetworkSyncScreen(
     val globalSuppressScans by repo.isWifiSuppressScans.collectAsState()
     val globalLockSufficiency by repo.isWifiLockSufficiency.collectAsState()
     val globalPreventArp by repo.isWifiPreventArp.collectAsState()
+    val globalRestrictBgNetwork by repo.isRestrictBgNetwork.collectAsState()
     val globalDisablePrivateDns by repo.isDisablePrivateDns.collectAsState()
     val globalDisableNearbyScanning by repo.isDisableNearbyScanning.collectAsState()
     val globalPauseSync by repo.isPauseAutoSync.collectAsState()
@@ -70,6 +71,7 @@ fun NetworkSyncScreen(
     val suppressScans = currentProfile?.wifiSuppressScans ?: globalSuppressScans
     val lockSufficiency = currentProfile?.wifiLockSufficiency ?: globalLockSufficiency
     val preventArp = currentProfile?.wifiPreventArp ?: globalPreventArp
+    val restrictBgNetwork = currentProfile?.restrictBackgroundNetwork ?: globalRestrictBgNetwork
     val disablePrivateDns = currentProfile?.disablePrivateDns ?: globalDisablePrivateDns
     val disableNearbyScanning = currentProfile?.disableNearbyScanning ?: globalDisableNearbyScanning
     val pauseSync = currentProfile?.pauseAutoSync ?: globalPauseSync
@@ -119,6 +121,7 @@ fun NetworkSyncScreen(
                         suppressScans = suppressScans,
                         lockSufficiency = lockSufficiency,
                         preventArp = preventArp,
+                        restrictBgNetwork = restrictBgNetwork,
                         disablePrivateDns = disablePrivateDns,
                         disableNearbyScanning = disableNearbyScanning,
                         onLowLatencyChange = {
@@ -136,6 +139,10 @@ fun NetworkSyncScreen(
                         onPreventArpChange = {
                             if (isScoped) updateScoped { p -> p.copy(wifiPreventArp = it) }
                             else repo.setWifiPreventArp(it)
+                        },
+                        onRestrictBgNetworkChange = {
+                            if (isScoped) updateScoped { p -> p.copy(restrictBackgroundNetwork = it) }
+                            else repo.setRestrictBgNetwork(it)
                         },
                         onDisablePrivateDnsChange = {
                             if (isScoped) updateScoped { p -> p.copy(disablePrivateDns = it) }
@@ -181,6 +188,7 @@ fun NetworkSyncScreen(
                 suppressScans = suppressScans,
                 lockSufficiency = lockSufficiency,
                 preventArp = preventArp,
+                restrictBgNetwork = restrictBgNetwork,
                 disablePrivateDns = disablePrivateDns,
                 disableNearbyScanning = disableNearbyScanning,
                 onLowLatencyChange = {
@@ -198,6 +206,10 @@ fun NetworkSyncScreen(
                 onPreventArpChange = {
                     if (isScoped) updateScoped { p -> p.copy(wifiPreventArp = it) }
                     else repo.setWifiPreventArp(it)
+                },
+                onRestrictBgNetworkChange = {
+                    if (isScoped) updateScoped { p -> p.copy(restrictBackgroundNetwork = it) }
+                    else repo.setRestrictBgNetwork(it)
                 },
                 onDisablePrivateDnsChange = {
                     if (isScoped) updateScoped { p -> p.copy(disablePrivateDns = it) }
@@ -238,12 +250,14 @@ private fun NetworkWifiLatencySection(
     suppressScans: Boolean,
     lockSufficiency: Boolean,
     preventArp: Boolean,
+    restrictBgNetwork: Boolean,
     disablePrivateDns: Boolean,
     disableNearbyScanning: Boolean,
     onLowLatencyChange: (Boolean) -> Unit,
     onSuppressScansChange: (Boolean) -> Unit,
     onLockSufficiencyChange: (Boolean) -> Unit,
     onPreventArpChange: (Boolean) -> Unit,
+    onRestrictBgNetworkChange: (Boolean) -> Unit,
     onDisablePrivateDnsChange: (Boolean) -> Unit,
     onDisableNearbyScanningChange: (Boolean) -> Unit,
 ) {
@@ -263,7 +277,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lowLatency,
             onCheckedChange = onLowLatencyChange,
             index = 0,
-            count = 6,
+            count = 7,
         )
         IconToggleItem(
             title = stringResource(R.string.net_suppress_scans_title),
@@ -273,7 +287,7 @@ private fun NetworkWifiLatencySection(
             isChecked = suppressScans,
             onCheckedChange = onSuppressScansChange,
             index = 1,
-            count = 6,
+            count = 7,
         )
         IconToggleItem(
             title = stringResource(R.string.net_lock_sufficiency_title),
@@ -283,7 +297,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lockSufficiency,
             onCheckedChange = onLockSufficiencyChange,
             index = 2,
-            count = 6,
+            count = 7,
         )
         IconToggleItem(
             title = stringResource(R.string.net_prevent_arp_title),
@@ -293,7 +307,17 @@ private fun NetworkWifiLatencySection(
             isChecked = preventArp,
             onCheckedChange = onPreventArpChange,
             index = 3,
-            count = 6,
+            count = 7,
+        )
+        IconToggleItem(
+            title = stringResource(R.string.net_restrict_bg_network_title),
+            subtitle = stringResource(R.string.net_restrict_bg_network_desc),
+            command = stringResource(R.string.net_restrict_bg_network_cmd),
+            icon = Icons.Rounded.NetworkCheck,
+            isChecked = restrictBgNetwork,
+            onCheckedChange = onRestrictBgNetworkChange,
+            index = 4,
+            count = 7,
         )
         IconToggleItem(
             title = stringResource(R.string.net_disable_private_dns_title),
@@ -302,8 +326,8 @@ private fun NetworkWifiLatencySection(
             icon = Icons.Rounded.Dns,
             isChecked = disablePrivateDns,
             onCheckedChange = onDisablePrivateDnsChange,
-            index = 4,
-            count = 6,
+            index = 5,
+            count = 7,
         )
         IconToggleItem(
             title = stringResource(R.string.net_disable_nearby_scanning_title),
@@ -312,8 +336,8 @@ private fun NetworkWifiLatencySection(
             icon = Icons.AutoMirrored.Rounded.BluetoothSearching,
             isChecked = disableNearbyScanning,
             onCheckedChange = onDisableNearbyScanningChange,
-            index = 5,
-            count = 6,
+            index = 6,
+            count = 7,
         )
     }
 }

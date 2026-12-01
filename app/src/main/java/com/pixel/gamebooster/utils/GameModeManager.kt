@@ -754,10 +754,20 @@ object GameModeManager {
                         settings = wifiSettings,
                         extraTailCommands = wifiTailCmds,
                     )
-                    applyNetPolicyRestriction(context, packageName)
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed Wi-Fi stabilization", e)
                 }
+            }
+
+            // 9d-2. Restrict background network via Data Saver (opt-in)
+            if (profile.restrictBackgroundNetwork) {
+                try {
+                    applyNetPolicyRestriction(context, packageName)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed netpolicy background restriction", e)
+                }
+            } else if (getPrefs(context).contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
+                restoreNetPolicyRestriction(context)
             }
 
             // 9e. Disable Nearby device scanning (Google Play Services NearbyMediums)
