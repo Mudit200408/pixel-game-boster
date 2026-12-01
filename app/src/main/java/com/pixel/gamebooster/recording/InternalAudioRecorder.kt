@@ -163,7 +163,10 @@ class InternalAudioRecorder(
 
             while (isRecording) {
                 val readInternal = internalRecord.read(internalShorts, 0, samplesPerRead)
-                if (readInternal <= 0) continue
+                if (readInternal <= 0) {
+                    Thread.sleep(10L)
+                    continue
+                }
 
                 val targetShorts: ShortArray
                 val sampleCount: Int
@@ -231,9 +234,11 @@ class InternalAudioRecorder(
 
             // Final drain
             var eosReceived = false
-            while (!eosReceived) {
+            var drainRetries = 0
+            while (!eosReceived && drainRetries < 25) {
                 val outIndex = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US)
                 if (outIndex >= 0) {
+                    drainRetries = 0
                     val outBuffer = codec.getOutputBuffer(outIndex)
                     if (isMuxerStarted && outBuffer != null && bufferInfo.size > 0) {
                         muxer.writeSampleData(audioTrackIndex, outBuffer, bufferInfo)
@@ -242,29 +247,44 @@ class InternalAudioRecorder(
                         eosReceived = true
                     }
                     codec.releaseOutputBuffer(outIndex, false)
+                } else if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    if (!isMuxerStarted) {
+                        audioTrackIndex = muxer.addTrack(codec.outputFormat)
+                        muxer.start()
+                        isMuxerStarted = true
+                    }
+                } else if (outIndex == MediaCodec.INFO_OUTPUT_BUFFERS_CHANGED) {
+                    // Deprecated API 21+ no-op, continue draining
                 } else if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                    break
+                    drainRetries++
                 }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Audio recording failed", e)
         } finally {
-            try {
-                internalAudioRecord?.stop()
-                internalAudioRecord?.release()
-                internalAudioRecord = null
-                micAudioRecord?.stop()
-                micAudioRecord?.release()
-                micAudioRecord = null
-                codec?.stop()
-                codec?.release()
-                if (isMuxerStarted) {
-                    muxer?.stop()
-                }
-                muxer?.release()
-            } catch (e: Exception) {
-                Log.w(TAG, "Clean-up error in audio recorder", e)
+            runCatching { internalAudioRecord?.stop() }
+                .onFailure { Log.w(TAG, "Error stopping internalAudioRecord", it) }
+            runCatching { internalAudioRecord?.release() }
+                .onFailure { Log.w(TAG, "Error releasing internalAudioRecord", it) }
+            internalAudioRecord = null
+
+            runCatching { micAudioRecord?.stop() }
+                .onFailure { Log.w(TAG, "Error stopping micAudioRecord", it) }
+            runCatching { micAudioRecord?.release() }
+                .onFailure { Log.w(TAG, "Error releasing micAudioRecord", it) }
+            micAudioRecord = null
+
+            runCatching { codec?.stop() }
+                .onFailure { Log.w(TAG, "Error stopping audio codec", it) }
+            runCatching { codec?.release() }
+                .onFailure { Log.w(TAG, "Error releasing audio codec", it) }
+
+            if (isMuxerStarted) {
+                runCatching { muxer?.stop() }
+                    .onFailure { Log.w(TAG, "Error stopping audio muxer", it) }
             }
+            runCatching { muxer?.release() }
+                .onFailure { Log.w(TAG, "Error releasing audio muxer", it) }
         }
     }
 }
