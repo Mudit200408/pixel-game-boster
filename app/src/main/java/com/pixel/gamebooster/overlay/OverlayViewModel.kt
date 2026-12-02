@@ -91,6 +91,8 @@ class OverlayViewModel(
                 current.copy(
                     interventionMode = initialProfile.interventionMode,
                     fpsOverride = initialProfile.fpsOverride,
+                    downscaleEnabled = initialProfile.downscaleEnabled,
+                    downscaleFactor = initialProfile.downscaleFactor,
                     lockRefreshRate = initialProfile.lockRefreshRate,
                     dndEnabled = initialProfile.interruptionMode != 0,
                     quickTapLocked = initialProfile.disableQuickTap,
@@ -401,9 +403,11 @@ class OverlayViewModel(
 
     fun setInterventionMode(mode: Int) {
         _uiState.update { it.copy(interventionMode = mode) }
-        val fps = _uiState.value.fpsOverride
+        val state = _uiState.value
+        val fps = state.fpsOverride
+        val downscale = if (state.downscaleEnabled && state.downscaleFactor < 0.995f) state.downscaleFactor else null
         scope.launch(Dispatchers.IO) {
-            GameModeManager.applyGameIntervention(context, packageName, mode, fps)
+            GameModeManager.applyGameIntervention(context, packageName, mode, fps, downscale)
             updatePersistedProfile { it.copy(interventionMode = mode) }
         }
     }
@@ -567,9 +571,11 @@ class OverlayViewModel(
 
     fun setFpsOverride(fps: Int) {
         _uiState.update { it.copy(fpsOverride = fps) }
-        val mode = _uiState.value.interventionMode
+        val state = _uiState.value
+        val mode = state.interventionMode
+        val downscale = if (state.downscaleEnabled && state.downscaleFactor < 0.995f) state.downscaleFactor else null
         scope.launch(Dispatchers.IO) {
-            GameModeManager.applyGameIntervention(context, packageName, mode, fps)
+            GameModeManager.applyGameIntervention(context, packageName, mode, fps, downscale)
             updatePersistedProfile { it.copy(fpsOverride = fps) }
         }
     }
