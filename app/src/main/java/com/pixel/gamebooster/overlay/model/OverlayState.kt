@@ -20,6 +20,8 @@ data class OverlayUiState(
     val isImeVisible: Boolean = false,
     val interventionMode: Int = 2, // 3=Battery, 1=Balanced, 2=Boost
     val fpsOverride: Int = 0, // 0=Auto, 60, 90, 120
+    val downscaleEnabled: Boolean = false,
+    val downscaleFactor: Float = 1.0f,
     val lockRefreshRate: Boolean = true,
     val dndEnabled: Boolean = false,
     val quickTapLocked: Boolean = true,

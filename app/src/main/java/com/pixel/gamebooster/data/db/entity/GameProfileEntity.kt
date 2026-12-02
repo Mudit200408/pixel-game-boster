@@ -9,6 +9,8 @@ data class GameProfileEntity(
     val packageName: String,
     val customized: Boolean = false,
     val fpsOverride: Int = 0,
+    val downscaleEnabled: Boolean = false,
+    val downscaleFactor: Float = 1.0f,
     val lockRefreshRate: Boolean = true,
     val fixedPerformanceMode: Boolean = false,
     val boostRam: Boolean = true,

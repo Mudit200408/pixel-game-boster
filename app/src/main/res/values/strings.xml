@@ -612,4 +612,13 @@
     <string name="diagnostics_notif_action_stop_logging">Stop Logging</string>
     <string name="diagnostics_action_stop">Stop</string>
     <string name="diagnostics_perf_warning">Continuous logcat capture uses extra CPU and disk I/O and may cause FPS drops or lag while gaming. Turn it off once you finish troubleshooting.</string>
+    <string name="perf_section_resolution_scaling">Resolution Scaling</string>
+    <string name="perf_downscale_title">Game Downscaling</string>
+    <string name="perf_downscale_desc">Lower internal render resolution via Android Game Mode.</string>
+    <string name="perf_downscale_cmd" translatable="false">cmd game set --downscale &lt;0.7–0.99|disable&gt; --mode &lt;mode&gt; &lt;package&gt;</string>
+    <string name="perf_downscale_factor_title">Render Scale</string>
+    <string name="perf_downscale_factor_desc">0.7x saves the most GPU load; Default disables scaling.</string>
+    <string name="perf_downscale_value_default">Default</string>
+    <string name="perf_downscale_value_format">%1$sx</string>
+    <string name="perf_downscale_warning">May break game layout on launch or cause unexpected glitches. If compatible, lowering scale can boost FPS.</string>
 </resources>

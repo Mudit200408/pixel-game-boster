@@ -683,7 +683,18 @@ object GameModeManager {
             }
 
             // 8. Game Manager intervention + Fixed Performance Mode (opt-in under Performance mode)
-            applyGameIntervention(context, packageName, profile.interventionMode, profile.fpsOverride)
+            val effectiveDownscale = if (profile.downscaleEnabled && profile.downscaleFactor < 0.995f) {
+                profile.downscaleFactor
+            } else {
+                null
+            }
+            applyGameIntervention(
+                context = context,
+                packageName = packageName,
+                mode = profile.interventionMode,
+                fps = profile.fpsOverride,
+                downscaleFactor = effectiveDownscale,
+            )
             didApplyGameIntervention = true
             val fixedPerfRequested = profile.interventionMode == 2 && profile.fixedPerformanceMode
             if (fixedPerfRequested) {
@@ -902,7 +913,19 @@ object GameModeManager {
         }
     }
 
-    fun applyGameIntervention(context: Context, packageName: String, mode: Int, fps: Int = 0) {
+    internal fun formatDownscaleArg(downscaleFactor: Float?): String {
+        if (downscaleFactor == null || downscaleFactor >= 0.995f) return "disable"
+        val clamped = downscaleFactor.coerceIn(0.7f, 0.99f)
+        return String.format(java.util.Locale.US, "%.2f", clamped).trimEnd('0').trimEnd('.')
+    }
+
+    fun applyGameIntervention(
+        context: Context,
+        packageName: String,
+        mode: Int,
+        fps: Int = 0,
+        downscaleFactor: Float? = null,
+    ) {
         val prefs = getPrefs(context)
         val prevPkg = prefs.getString(KEY_INTERVENED_GAME_PKG, null)
         val resetOldCmd = if (prevPkg != null && prevPkg != packageName) {
@@ -929,10 +952,11 @@ object GameModeManager {
             3 -> "battery"
             else -> "performance"
         }
+        val downscaleArg = formatDownscaleArg(downscaleFactor)
         val gameCmd = if (fps > 0) {
-            "${resetOldCmd}cmd game set --downscale disable --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
+            "${resetOldCmd}cmd game set --downscale $downscaleArg --fps $fps --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         } else {
-            "${resetOldCmd}cmd game set --downscale disable --mode $mode $qPkg && cmd game mode $modeName $qPkg"
+            "${resetOldCmd}cmd game set --downscale $downscaleArg --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         }
         ShellUtils.runCommand(context, gameCmd)
     }

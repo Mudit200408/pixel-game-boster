@@ -38,6 +38,8 @@ class SettingsRepository(
         const val KEY_BOOSTER_ENABLED = "booster_enabled"
         const val KEY_INTERVENTION_MODE = "intervention_mode" // 2=Perf, 1=Std, 3=Batt
         const val KEY_FPS_OVERRIDE = "fps_override"
+        const val KEY_DOWNSCALE_ENABLED = "downscale_enabled"
+        const val KEY_DOWNSCALE_FACTOR = "downscale_factor"
         const val KEY_LOCK_REFRESH_RATE = "lock_refresh_rate"
         const val KEY_FIXED_PERFORMANCE_MODE = "fixed_performance_mode"
         const val KEY_BOOST_RAM = "boost_ram"
@@ -115,6 +117,8 @@ class SettingsRepository(
     val isBoosterEnabled = MutableStateFlow(prefs.getBoolean(KEY_BOOSTER_ENABLED, true))
     val interventionMode = MutableStateFlow(prefs.getInt(KEY_INTERVENTION_MODE, 2))
     val fpsOverride = MutableStateFlow(prefs.getInt(KEY_FPS_OVERRIDE, 0))
+    val isDownscaleEnabled = MutableStateFlow(prefs.getBoolean(KEY_DOWNSCALE_ENABLED, false))
+    val downscaleFactor = MutableStateFlow(prefs.getFloat(KEY_DOWNSCALE_FACTOR, 1.0f).coerceIn(0.7f, 1.0f))
     val isLockRefreshRate = MutableStateFlow(prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true))
     val isFixedPerformanceMode = MutableStateFlow(prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false))
     val isBoostRam = MutableStateFlow(prefs.getBoolean(KEY_BOOST_RAM, true))
@@ -178,6 +182,8 @@ class SettingsRepository(
             KEY_BOOSTER_ENABLED -> isBoosterEnabled.value = prefs.getBoolean(KEY_BOOSTER_ENABLED, true)
             KEY_INTERVENTION_MODE -> interventionMode.value = prefs.getInt(KEY_INTERVENTION_MODE, 2)
             KEY_FPS_OVERRIDE -> fpsOverride.value = prefs.getInt(KEY_FPS_OVERRIDE, 0)
+            KEY_DOWNSCALE_ENABLED -> isDownscaleEnabled.value = prefs.getBoolean(KEY_DOWNSCALE_ENABLED, false)
+            KEY_DOWNSCALE_FACTOR -> downscaleFactor.value = prefs.getFloat(KEY_DOWNSCALE_FACTOR, 1.0f).coerceIn(0.7f, 1.0f)
             KEY_LOCK_REFRESH_RATE -> isLockRefreshRate.value = prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true)
             KEY_FIXED_PERFORMANCE_MODE -> isFixedPerformanceMode.value = prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false)
             KEY_BOOST_RAM -> isBoostRam.value = prefs.getBoolean(KEY_BOOST_RAM, true)
@@ -268,6 +274,17 @@ class SettingsRepository(
     fun setFpsOverride(fps: Int) {
         prefs.edit().putInt(KEY_FPS_OVERRIDE, fps).apply()
         fpsOverride.value = fps
+    }
+
+    fun setDownscaleEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DOWNSCALE_ENABLED, enabled).apply()
+        isDownscaleEnabled.value = enabled
+    }
+
+    fun setDownscaleFactor(factor: Float) {
+        val clamped = factor.coerceIn(0.7f, 1.0f)
+        prefs.edit().putFloat(KEY_DOWNSCALE_FACTOR, clamped).apply()
+        downscaleFactor.value = clamped
     }
 
     fun setLockRefreshRate(enabled: Boolean) {
@@ -548,6 +565,8 @@ class SettingsRepository(
             packageName = packageName,
             customized = false,
             fpsOverride = fpsOverride.value,
+            downscaleEnabled = isDownscaleEnabled.value,
+            downscaleFactor = downscaleFactor.value,
             lockRefreshRate = isLockRefreshRate.value,
             fixedPerformanceMode = isFixedPerformanceMode.value,
             boostRam = isBoostRam.value,
@@ -612,6 +631,8 @@ class SettingsRepository(
                 isPauseAirSync,
                 isDisablePrivateDns,
                 fpsOverride,
+                isDownscaleEnabled,
+                downscaleFactor,
                 interventionMode,
                 suspendedApps,
                 isRestrictBackgroundApps,
