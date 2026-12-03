@@ -303,7 +303,7 @@ object GameModeManager {
             cmds.addAll(standbyBucketRestoreCmds)
             cmds.addAll(buildSystemServiceCommands(services, suspend = false))
             if (cmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, cmds.joinToString("; ")) { success ->
+                ShellUtils.runCommand(context, "${cmds.joinToString("; ")}; true") { success ->
                     if (success) clearSuspendedPackagesSnapshot(context)
                 }
             } else {
@@ -319,7 +319,7 @@ object GameModeManager {
         val prevMode = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
         Log.w(TAG, "Detected dangling game intervention ($pkg, prevMode=$prevMode). Recovering...")
         val qPkg = shellQuote(pkg)
-        ShellUtils.runCommand(context, "cmd game reset $qPkg && cmd game mode $prevMode $qPkg") { success ->
+        ShellUtils.runCommand(context, "cmd game reset $qPkg; cmd game mode $prevMode $qPkg; true") { success ->
             if (success) {
                 prefs.edit().remove(KEY_INTERVENED_GAME_PKG).remove(KEY_INTERVENED_GAME_PREV_MODE).apply()
             }
@@ -913,19 +913,19 @@ object GameModeManager {
         return String.format(java.util.Locale.US, "%.2f", clamped).trimEnd('0').trimEnd('.')
     }
 
-    fun applyGameIntervention(
+    private fun buildGameInterventionCommand(
         context: Context,
         packageName: String,
         mode: Int,
         fps: Int = 0,
         downscaleFactor: Float? = null,
-    ) {
+    ): String {
         val prefs = getPrefs(context)
         val prevPkg = prefs.getString(KEY_INTERVENED_GAME_PKG, null)
         val resetOldCmd = if (prevPkg != null && prevPkg != packageName) {
             val prevModeOld = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
             val qOld = shellQuote(prevPkg)
-            "cmd game reset $qOld && cmd game mode $prevModeOld $qOld && "
+            "cmd game reset $qOld; cmd game mode $prevModeOld $qOld; "
         } else {
             ""
         }
@@ -1146,17 +1146,16 @@ object GameModeManager {
 
             // 1. Reset Game Manager intervention & Fixed Performance Mode
             if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
-                setFixedPerformanceMode(context, enabled = false)
+                setFixedPerformanceModeSuspend(context, enabled = false)
             }
             if (didApplyGameIntervention || getPrefs(context).contains(KEY_INTERVENED_GAME_PKG)) {
                 val prefs = getPrefs(context)
                 val pkgToReset = prefs.getString(KEY_INTERVENED_GAME_PKG, gamePackage) ?: gamePackage
                 val prevMode = prefs.getString(KEY_INTERVENED_GAME_PREV_MODE, "standard") ?: "standard"
                 val qPkg = shellQuote(pkgToReset)
-                ShellUtils.runCommand(context, "cmd game reset $qPkg && cmd game mode $prevMode $qPkg") { success ->
-                    if (success) {
-                        prefs.edit().remove(KEY_INTERVENED_GAME_PKG).remove(KEY_INTERVENED_GAME_PREV_MODE).apply()
-                    }
+                val success = ShellUtils.execute("cmd game reset $qPkg; cmd game mode $prevMode $qPkg; true")
+                if (success) {
+                    prefs.edit().remove(KEY_INTERVENED_GAME_PKG).remove(KEY_INTERVENED_GAME_PREV_MODE).apply()
                 }
                 didApplyGameIntervention = false
             }
@@ -1749,7 +1748,7 @@ object GameModeManager {
             activeGameSuspendedApps = emptySet()
             activeGameRestrictedBgApps = emptySet()
             if (cmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, cmds.joinToString("; ")) { success ->
+                ShellUtils.runCommand(context, "${cmds.joinToString("; ")}; true") { success ->
                     if (success) clearSuspendedPackagesSnapshot(context)
                 }
             } else {
