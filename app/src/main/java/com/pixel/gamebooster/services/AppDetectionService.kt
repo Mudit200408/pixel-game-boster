@@ -1,5 +1,6 @@
 package com.pixel.gamebooster.services
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -11,6 +12,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.pixel.gamebooster.R
@@ -98,51 +100,78 @@ class AppDetectionService : Service() {
                 if (!isPolling) return
                 val a11yActive = GameBoosterAccessibilityService.instance != null
                 if (!a11yActive && settingsRepository.isBoosterEnabled.value) {
-                    val currentPackage = getForegroundPackage()
-                    val gameApps = settingsRepository.gameApps.value
-                    if (currentPackage != null && !PackageFilterUtils.isPackageIgnored(currentPackage, this@AppDetectionService, gameApps)) {
-                        val isGame = GameDetectionUtils.isGame(this@AppDetectionService, currentPackage, gameApps)
-
-                        if (currentPackage == lastPackageName) {
-                            if (!GameModeManager.isGameModeActive && isGame) {
-                                GameModeManager.onGameForeground(
-                                    this@AppDetectionService,
-                                    currentPackage,
-                                    settingsRepository,
-                                )
-                            } else if (GameModeManager.isGameModeActive && !isGame) {
+                    val powerManager = getSystemService(POWER_SERVICE) as? PowerManager
+                    val keyguardManager = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager
+                    val isScreenOffOrLocked = (powerManager != null && !powerManager.isInteractive) ||
+                        (keyguardManager != null && keyguardManager.isKeyguardLocked)
+                    if (isScreenOffOrLocked) {
+                        cachedForegroundPackage = null
+                        lastPackageName = null
+                        if (GameModeManager.isGameModeActive) {
+                            GameModeManager.onGameBackground(
+                                this@AppDetectionService,
+                                GameModeManager.activeGamePackage,
+                                null,
+                                settingsRepository,
+                            )
+                        }
+                    } else {
+                        val currentPackage = getForegroundPackage()
+                        val gameApps = settingsRepository.gameApps.value
+                        if (currentPackage == null) {
+                            lastPackageName = null
+                            if (GameModeManager.isGameModeActive) {
                                 GameModeManager.onGameBackground(
                                     this@AppDetectionService,
-                                    GameModeManager.activeGamePackage ?: currentPackage,
+                                    GameModeManager.activeGamePackage,
                                     null,
                                     settingsRepository,
                                 )
                             }
-                        } else {
-                            val oldPackage = lastPackageName
-                            lastPackageName = currentPackage
-                            Log.d(TAG, "Foreground changed: pkg=$currentPackage, isGame=$isGame, isModeActive=${GameModeManager.isGameModeActive}")
+                        } else if (!PackageFilterUtils.isPackageIgnored(currentPackage, this@AppDetectionService, gameApps)) {
+                            val isGame = GameDetectionUtils.isGame(this@AppDetectionService, currentPackage, gameApps)
 
-                            if (isGame) {
-                                GameModeManager.onGameForeground(
-                                    this@AppDetectionService,
-                                    currentPackage,
-                                    settingsRepository,
-                                )
-                            } else if (oldPackage != null && GameDetectionUtils.isGame(this@AppDetectionService, oldPackage, gameApps)) {
-                                GameModeManager.onGameBackground(
-                                    this@AppDetectionService,
-                                    oldPackage,
-                                    currentPackage,
-                                    settingsRepository,
-                                )
-                            } else if (GameModeManager.isGameModeActive && !isGame) {
-                                GameModeManager.onGameBackground(
-                                    this@AppDetectionService,
-                                    GameModeManager.activeGamePackage ?: currentPackage,
-                                    null,
-                                    settingsRepository,
-                                )
+                            if (currentPackage == lastPackageName) {
+                                if (!GameModeManager.isGameModeActive && isGame) {
+                                    GameModeManager.onGameForeground(
+                                        this@AppDetectionService,
+                                        currentPackage,
+                                        settingsRepository,
+                                    )
+                                } else if (GameModeManager.isGameModeActive && !isGame) {
+                                    GameModeManager.onGameBackground(
+                                        this@AppDetectionService,
+                                        GameModeManager.activeGamePackage ?: currentPackage,
+                                        null,
+                                        settingsRepository,
+                                    )
+                                }
+                            } else {
+                                val oldPackage = lastPackageName
+                                lastPackageName = currentPackage
+                                Log.d(TAG, "Foreground changed: pkg=$currentPackage, isGame=$isGame, isModeActive=${GameModeManager.isGameModeActive}")
+
+                                if (isGame) {
+                                    GameModeManager.onGameForeground(
+                                        this@AppDetectionService,
+                                        currentPackage,
+                                        settingsRepository,
+                                    )
+                                } else if (oldPackage != null && GameDetectionUtils.isGame(this@AppDetectionService, oldPackage, gameApps)) {
+                                    GameModeManager.onGameBackground(
+                                        this@AppDetectionService,
+                                        oldPackage,
+                                        currentPackage,
+                                        settingsRepository,
+                                    )
+                                } else if (GameModeManager.isGameModeActive && !isGame) {
+                                    GameModeManager.onGameBackground(
+                                        this@AppDetectionService,
+                                        GameModeManager.activeGamePackage ?: currentPackage,
+                                        null,
+                                        settingsRepository,
+                                    )
+                                }
                             }
                         }
                     }
@@ -190,6 +219,9 @@ class AppDetectionService : Service() {
                 if (pausedTime <= lastEventTime) {
                     cachedForegroundPackage = lastResumedPackage
                     return lastResumedPackage
+                } else {
+                    cachedForegroundPackage = null
+                    return null
                 }
             }
         } catch (e: Exception) {
