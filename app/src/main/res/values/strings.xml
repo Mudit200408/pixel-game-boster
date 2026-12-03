@@ -110,6 +110,9 @@
     <string name="perf_cached_freezer_title">Kernel Cached Apps Freezer</string>
     <string name="perf_cached_freezer_desc">Freezes background apps so your game gets more CPU power.</string>
     <string name="perf_cached_freezer_cmd" translatable="false">settings put global cached_apps_freezer enabled</string>
+    <string name="perf_cancel_bg_dexopt_title">Pause Background App Compilation</string>
+    <string name="perf_cancel_bg_dexopt_desc">Cancels active background ART dexopt jobs on game launch to prevent mid-match CPU and I/O spikes.</string>
+    <string name="perf_cancel_bg_dexopt_cmd" translatable="false">cmd package bg-dexopt-job --cancel</string>
     <string name="perf_section_display_navigation">Navigation Gesture</string>
     <string name="perf_disable_auto_brightness_title">Disable Auto-Brightness</string>
     <string name="perf_disable_auto_brightness_desc">Locks screen brightness so it won\'t dim mid-game.</string>

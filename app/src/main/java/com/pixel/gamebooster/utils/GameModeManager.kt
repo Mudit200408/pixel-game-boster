@@ -633,6 +633,11 @@ object GameModeManager {
                 ShellUtils.runCommand(context, "am kill-all")
             }
 
+            // 4b. Cancel active background ART/dexopt compilation
+            if (profile.cancelBgDexopt) {
+                ShellUtils.runCommand(context, "cmd package bg-dexopt-job --cancel")
+            }
+
             // 5. Kernel Cached Apps Freezer
             if (profile.cachedFreezer) {
                 SystemSettingSnapshotManager.apply(
