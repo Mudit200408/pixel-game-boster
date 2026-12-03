@@ -39,6 +39,7 @@ class SettingsRepository(
         const val KEY_INTERVENTION_MODE = "intervention_mode" // 2=Perf, 1=Std, 3=Batt
         const val KEY_FPS_OVERRIDE = "fps_override"
         const val KEY_LOCK_REFRESH_RATE = "lock_refresh_rate"
+        const val KEY_FIXED_PERFORMANCE_MODE = "fixed_performance_mode"
         const val KEY_BOOST_RAM = "boost_ram"
         const val KEY_CACHED_FREEZER = "cached_freezer"
         const val KEY_DISABLE_AUTO_BRIGHTNESS = "disable_auto_brightness"
@@ -113,6 +114,7 @@ class SettingsRepository(
     val interventionMode = MutableStateFlow(prefs.getInt(KEY_INTERVENTION_MODE, 2))
     val fpsOverride = MutableStateFlow(prefs.getInt(KEY_FPS_OVERRIDE, 0))
     val isLockRefreshRate = MutableStateFlow(prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true))
+    val isFixedPerformanceMode = MutableStateFlow(prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false))
     val isBoostRam = MutableStateFlow(prefs.getBoolean(KEY_BOOST_RAM, true))
     val isCachedFreezer = MutableStateFlow(prefs.getBoolean(KEY_CACHED_FREEZER, true))
     val isDisableAutoBrightness = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_AUTO_BRIGHTNESS, true))
@@ -173,6 +175,7 @@ class SettingsRepository(
             KEY_INTERVENTION_MODE -> interventionMode.value = prefs.getInt(KEY_INTERVENTION_MODE, 2)
             KEY_FPS_OVERRIDE -> fpsOverride.value = prefs.getInt(KEY_FPS_OVERRIDE, 0)
             KEY_LOCK_REFRESH_RATE -> isLockRefreshRate.value = prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true)
+            KEY_FIXED_PERFORMANCE_MODE -> isFixedPerformanceMode.value = prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false)
             KEY_BOOST_RAM -> isBoostRam.value = prefs.getBoolean(KEY_BOOST_RAM, true)
             KEY_CACHED_FREEZER -> isCachedFreezer.value = prefs.getBoolean(KEY_CACHED_FREEZER, true)
             KEY_DISABLE_AUTO_BRIGHTNESS -> isDisableAutoBrightness.value = prefs.getBoolean(KEY_DISABLE_AUTO_BRIGHTNESS, true)
@@ -264,6 +267,11 @@ class SettingsRepository(
     fun setLockRefreshRate(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_LOCK_REFRESH_RATE, enabled).apply()
         isLockRefreshRate.value = enabled
+    }
+
+    fun setFixedPerformanceMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FIXED_PERFORMANCE_MODE, enabled).apply()
+        isFixedPerformanceMode.value = enabled
     }
 
     fun setBoostRam(enabled: Boolean) {
@@ -524,6 +532,7 @@ class SettingsRepository(
             customized = false,
             fpsOverride = fpsOverride.value,
             lockRefreshRate = isLockRefreshRate.value,
+            fixedPerformanceMode = isFixedPerformanceMode.value,
             boostRam = isBoostRam.value,
             cachedFreezer = isCachedFreezer.value,
             disableAutoBrightness = isDisableAutoBrightness.value,
@@ -566,6 +575,7 @@ class SettingsRepository(
         val globalTriggers = combine(
             listOf(
                 isLockRefreshRate,
+                isFixedPerformanceMode,
                 isBoostRam,
                 isCachedFreezer,
                 isDisableAutoBrightness,

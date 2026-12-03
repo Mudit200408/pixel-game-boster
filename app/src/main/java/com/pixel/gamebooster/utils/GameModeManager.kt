@@ -48,6 +48,7 @@ object GameModeManager {
 
     private var didLockDisplayPreferredMode = false
     private var didApplyGameIntervention = false
+    private var didEnableFixedPerformanceMode = false
     private var didLockWifiNetworkSelection = false
     private var didDisableIpReachDisconnect = false
     private var didDisablePrivateDns = false
@@ -140,6 +141,7 @@ object GameModeManager {
     private const val KEY_AUTO_SYNC_PREV = "auto_sync_prev"
     private const val KEY_AIRSYNC_PAUSED = "airsync_paused"
     private const val KEY_STANDBY_BUCKETS_SNAPSHOT = "standby_buckets_snapshot"
+    private const val KEY_FIXED_PERF_MODE_ACTIVE = "fixed_perf_mode_active"
 
     private fun getPrefs(context: Context): SharedPreferences {
         return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -364,6 +366,107 @@ object GameModeManager {
         resumeAirSync(context)
     }
 
+    fun recoverLeakedFixedPerformanceMode(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) return
+        Log.w(TAG, "Detected dangling fixed performance mode. Recovering...")
+        setFixedPerformanceMode(context, enabled = false)
+    }
+
+    private fun setFixedPerformanceMode(context: Context, enabled: Boolean) {
+        val prefs = getPrefs(context)
+        if (enabled) {
+            prefs.edit().putBoolean(KEY_FIXED_PERF_MODE_ACTIVE, true).apply()
+            didEnableFixedPerformanceMode = true
+            ShellUtils.runCommand(context, "cmd power set-fixed-performance-mode-enabled true")
+        } else {
+            didEnableFixedPerformanceMode = false
+            ShellUtils.runCommand(context, "cmd power set-fixed-performance-mode-enabled false") { success ->
+                if (success) {
+                    prefs.edit().remove(KEY_FIXED_PERF_MODE_ACTIVE).apply()
+                }
+            }
+        }
+    }
+
+    private fun applyNetPolicyRestriction(context: Context, gamePackage: String) {
+        val prefs = getPrefs(context)
+        if (!prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)) {
+            val out = ShellUtils.runCommandWithOutput(context, "cmd netpolicy get restrict-background")
+            if (out == null) {
+                Log.w(TAG, "Skipping netpolicy restrict-background: could not read prior state")
+                return
+            }
+            val prevRestricted = out.contains("enabled", ignoreCase = true)
+            prefs.edit().putBoolean(KEY_NETPOLICY_PREV_RESTRICTED, prevRestricted).apply()
+        }
+
+        val existingWhitelistOut = ShellUtils.runCommandWithOutput(
+            context,
+            "cmd netpolicy list restrict-background-whitelist",
+        )
+        val existingUids = existingWhitelistOut
+            ?.split(Regex("\\s+"))
+            ?.filter { it.all(Char::isDigit) && it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
+
+        val targetUids = buildSet {
+            add(context.applicationInfo.uid.toString())
+            runCatching {
+                context.packageManager.getPackageUid(gamePackage, 0).toString()
+            }.getOrNull()?.let { add(it) }
+        }
+        val uidsToAdd = targetUids.filter { it !in existingUids }
+        if (uidsToAdd.isNotEmpty()) {
+            val prevAdded = prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, emptySet())
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            prevAdded.addAll(uidsToAdd)
+            prefs.edit().putStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, prevAdded).apply()
+        }
+
+        val cmds = buildList {
+            uidsToAdd.forEach { uid ->
+                add("cmd netpolicy add restrict-background-whitelist $uid")
+            }
+            add("cmd netpolicy set restrict-background true")
+        }
+        if (ShellUtils.hasShizukuPermission()) {
+            ShellUtils.runCommand(context, cmds.joinToString("; "))
+            Log.d(TAG, "Applied netpolicy restrict-background=true (whitelisted=$uidsToAdd)")
+        }
+    }
+
+    private fun restoreNetPolicyRestriction(context: Context) {
+        val prefs = getPrefs(context)
+        val hasPrev = prefs.contains(KEY_NETPOLICY_PREV_RESTRICTED)
+        val prevRestricted = prefs.getBoolean(KEY_NETPOLICY_PREV_RESTRICTED, false)
+        val addedUids = prefs.getStringSet(KEY_NETPOLICY_ADDED_WHITELIST_UIDS, emptySet())
+            ?.toSet()
+            .orEmpty()
+        if (!hasPrev && addedUids.isEmpty()) return
+
+        val cmds = buildList {
+            if (hasPrev) {
+                add("cmd netpolicy set restrict-background $prevRestricted")
+            }
+            addedUids.forEach { uid ->
+                add("cmd netpolicy remove restrict-background-whitelist $uid")
+            }
+        }
+        if (ShellUtils.hasShizukuPermission()) {
+            ShellUtils.runCommand(context, cmds.joinToString("; "))
+            prefs.edit()
+                .remove(KEY_NETPOLICY_PREV_RESTRICTED)
+                .remove(KEY_NETPOLICY_ADDED_WHITELIST_UIDS)
+                .apply()
+            Log.d(TAG, "Restored netpolicy restrict-background=$prevRestricted (removed whitelist=$addedUids)")
+        }
+    }
+
+>>>>>>> e40342a (feat(perf): add opt-in Fixed Performance Mode toggle under Performance mode)
     fun init(context: Context) {
         DNDManager.recoverLeakedDndState(context)
         SystemSettingSnapshotManager.restoreAllLeaked(
@@ -376,6 +479,7 @@ object GameModeManager {
         recoverLeakedWifiCli(context)
         recoverLeakedAutoSync(context)
         recoverLeakedAirSync(context)
+        recoverLeakedFixedPerformanceMode(context)
         recoverLeakedSuspendedPackages(context)
         runCatching { SessionDiagnosticsManager.recoverLeakedLogdBuffer(context) }
     }
@@ -552,9 +656,15 @@ object GameModeManager {
                 ShellUtils.runCommand(context, sysCmds.joinToString("; "))
             }
 
-            // 8. Game Manager intervention
+            // 8. Game Manager intervention + Fixed Performance Mode (opt-in under Performance mode)
             applyGameIntervention(context, packageName, profile.interventionMode, profile.fpsOverride)
             didApplyGameIntervention = true
+            val fixedPerfRequested = profile.interventionMode == 2 && profile.fixedPerformanceMode
+            if (fixedPerfRequested) {
+                setFixedPerformanceMode(context, enabled = true)
+            } else if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
+                setFixedPerformanceMode(context, enabled = false)
+            }
 
             // 9. Wi-Fi Latency Stabilization & Dual WifiLocks
             if (!profile.stabilizeWifi || !profile.wifiLowLatency) {
@@ -906,7 +1016,10 @@ object GameModeManager {
                 Log.e(TAG, "Failed to restore DND interruption policy", e)
             }
 
-            // 1. Reset Game Manager intervention
+            // 1. Reset Game Manager intervention & Fixed Performance Mode
+            if (didEnableFixedPerformanceMode || getPrefs(context).getBoolean(KEY_FIXED_PERF_MODE_ACTIVE, false)) {
+                setFixedPerformanceMode(context, enabled = false)
+            }
             if (didApplyGameIntervention || getPrefs(context).contains(KEY_INTERVENED_GAME_PKG)) {
                 val prefs = getPrefs(context)
                 val pkgToReset = prefs.getString(KEY_INTERVENED_GAME_PKG, gamePackage) ?: gamePackage

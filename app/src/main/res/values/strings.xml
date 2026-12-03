@@ -31,6 +31,9 @@
     <string name="dash_mode_performance">Performance</string>
     <string name="dash_mode_standard">Standard</string>
     <string name="dash_mode_battery">Battery</string>
+    <string name="dash_fixed_perf_mode_title">Fixed Performance Mode</string>
+    <string name="dash_fixed_perf_mode_desc">Locks CPU/GPU clocks high. May cause overheating and thermal throttling.</string>
+    <string name="dash_fixed_perf_mode_cmd" translatable="false">cmd power set-fixed-performance-mode-enabled true</string>
     <string name="dash_restoration_delay">Restoration Delay</string>
     <string name="dash_restoration_delay_desc">Wait time before restoring normal settings after exiting a game</string>
     <string name="dash_delay_immediate">Immediate</string>
