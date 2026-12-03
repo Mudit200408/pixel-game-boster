@@ -21,9 +21,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Card
@@ -112,9 +113,11 @@ fun DashboardScreen(
     val mode = currentProfile?.interventionMode ?: globalMode
 
     val globalBoostRam by repo.isBoostRam.collectAsState()
+    val globalCancelBgDexopt by repo.isCancelBgDexopt.collectAsState()
     val globalCachedFreezer by repo.isCachedFreezer.collectAsState()
     val globalFixedPerfMode by repo.isFixedPerformanceMode.collectAsState()
     val boostRam = currentProfile?.boostRam ?: globalBoostRam
+    val cancelBgDexopt = currentProfile?.cancelBgDexopt ?: globalCancelBgDexopt
     val cachedFreezer = currentProfile?.cachedFreezer ?: globalCachedFreezer
     val fixedPerfMode = currentProfile?.fixedPerformanceMode ?: globalFixedPerfMode
 
@@ -145,6 +148,16 @@ fun DashboardScreen(
             }
         } else {
             repo.setBoostRam(checked)
+        }
+    }
+
+    val onCancelBgDexoptChange: (Boolean) -> Unit = { checked ->
+        if (isScoped && currentProfile != null) {
+            coroutineScope.launch {
+                repo.saveProfile(currentProfile.copy(customized = true, cancelBgDexopt = checked))
+            }
+        } else {
+            repo.setCancelBgDexopt(checked)
         }
     }
 
@@ -254,8 +267,10 @@ fun DashboardScreen(
                             fixedPerfMode = fixedPerfMode,
                             onFixedPerfModeChange = onFixedPerfModeChange,
                             boostRam = boostRam,
+                            cancelBgDexopt = cancelBgDexopt,
                             cachedFreezer = cachedFreezer,
                             onBoostRamChange = onBoostRamChange,
+                            onCancelBgDexoptChange = onCancelBgDexoptChange,
                             onCachedFreezerChange = onCachedFreezerChange,
                         )
                     }
@@ -281,8 +296,10 @@ fun DashboardScreen(
                     fixedPerfMode = fixedPerfMode,
                     onFixedPerfModeChange = onFixedPerfModeChange,
                     boostRam = boostRam,
+                    cancelBgDexopt = cancelBgDexopt,
                     cachedFreezer = cachedFreezer,
                     onBoostRamChange = onBoostRamChange,
+                    onCancelBgDexoptChange = onCancelBgDexoptChange,
                     onCachedFreezerChange = onCachedFreezerChange,
                 )
             }
@@ -342,8 +359,10 @@ fun DashboardScreen(
                 fixedPerfMode = fixedPerfMode,
                 onFixedPerfModeChange = onFixedPerfModeChange,
                 boostRam = boostRam,
+                cancelBgDexopt = cancelBgDexopt,
                 cachedFreezer = cachedFreezer,
                 onBoostRamChange = onBoostRamChange,
+                onCancelBgDexoptChange = onCancelBgDexoptChange,
                 onCachedFreezerChange = onCachedFreezerChange,
             )
 
@@ -367,8 +386,10 @@ private fun DashboardPerformanceProfileCard(
     fixedPerfMode: Boolean = false,
     onFixedPerfModeChange: (Boolean) -> Unit = {},
     boostRam: Boolean = false,
+    cancelBgDexopt: Boolean = false,
     cachedFreezer: Boolean = false,
     onBoostRamChange: (Boolean) -> Unit = {},
+    onCancelBgDexoptChange: (Boolean) -> Unit = {},
     onCachedFreezerChange: (Boolean) -> Unit = {},
 ) {
     Text(
@@ -490,7 +511,17 @@ private fun DashboardPerformanceProfileCard(
             isChecked = boostRam,
             onCheckedChange = onBoostRamChange,
             index = 0,
-            count = 2,
+            count = 3,
+        )
+        IconToggleItem(
+            title = stringResource(R.string.perf_cancel_bg_dexopt_title),
+            subtitle = stringResource(R.string.perf_cancel_bg_dexopt_desc),
+            command = stringResource(R.string.perf_cancel_bg_dexopt_cmd),
+            icon = Icons.Rounded.PauseCircle,
+            isChecked = cancelBgDexopt,
+            onCheckedChange = onCancelBgDexoptChange,
+            index = 1,
+            count = 3,
         )
         IconToggleItem(
             title = stringResource(R.string.perf_cached_freezer_title),
@@ -499,8 +530,8 @@ private fun DashboardPerformanceProfileCard(
             icon = Icons.Rounded.Memory,
             isChecked = cachedFreezer,
             onCheckedChange = onCachedFreezerChange,
-            index = 1,
-            count = 2,
+            index = 2,
+            count = 3,
         )
     }
 }

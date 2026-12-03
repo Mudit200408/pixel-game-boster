@@ -43,6 +43,7 @@ class SettingsRepository(
         const val KEY_LOCK_REFRESH_RATE = "lock_refresh_rate"
         const val KEY_FIXED_PERFORMANCE_MODE = "fixed_performance_mode"
         const val KEY_BOOST_RAM = "boost_ram"
+        const val KEY_CANCEL_BG_DEXOPT = "cancel_bg_dexopt"
         const val KEY_CACHED_FREEZER = "cached_freezer"
         const val KEY_DISABLE_AUTO_BRIGHTNESS = "disable_auto_brightness"
         const val KEY_DISABLE_QUICK_TAP = "disable_quick_tap"
@@ -121,6 +122,7 @@ class SettingsRepository(
     val isLockRefreshRate = MutableStateFlow(prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true))
     val isFixedPerformanceMode = MutableStateFlow(prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false))
     val isBoostRam = MutableStateFlow(prefs.getBoolean(KEY_BOOST_RAM, true))
+    val isCancelBgDexopt = MutableStateFlow(prefs.getBoolean(KEY_CANCEL_BG_DEXOPT, true))
     val isCachedFreezer = MutableStateFlow(prefs.getBoolean(KEY_CACHED_FREEZER, true))
     val isDisableAutoBrightness = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_AUTO_BRIGHTNESS, true))
     val isDisableQuickTap = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_QUICK_TAP, true))
@@ -185,6 +187,7 @@ class SettingsRepository(
             KEY_LOCK_REFRESH_RATE -> isLockRefreshRate.value = prefs.getBoolean(KEY_LOCK_REFRESH_RATE, true)
             KEY_FIXED_PERFORMANCE_MODE -> isFixedPerformanceMode.value = prefs.getBoolean(KEY_FIXED_PERFORMANCE_MODE, false)
             KEY_BOOST_RAM -> isBoostRam.value = prefs.getBoolean(KEY_BOOST_RAM, true)
+            KEY_CANCEL_BG_DEXOPT -> isCancelBgDexopt.value = prefs.getBoolean(KEY_CANCEL_BG_DEXOPT, true)
             KEY_CACHED_FREEZER -> isCachedFreezer.value = prefs.getBoolean(KEY_CACHED_FREEZER, true)
             KEY_DISABLE_AUTO_BRIGHTNESS -> isDisableAutoBrightness.value = prefs.getBoolean(KEY_DISABLE_AUTO_BRIGHTNESS, true)
             KEY_DISABLE_QUICK_TAP -> isDisableQuickTap.value = prefs.getBoolean(KEY_DISABLE_QUICK_TAP, true)
@@ -297,6 +300,11 @@ class SettingsRepository(
     fun setBoostRam(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BOOST_RAM, enabled).apply()
         isBoostRam.value = enabled
+    }
+
+    fun setCancelBgDexopt(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_CANCEL_BG_DEXOPT, enabled).apply()
+        isCancelBgDexopt.value = enabled
     }
 
     fun setCachedFreezer(enabled: Boolean) {
@@ -561,6 +569,7 @@ class SettingsRepository(
             lockRefreshRate = isLockRefreshRate.value,
             fixedPerformanceMode = isFixedPerformanceMode.value,
             boostRam = isBoostRam.value,
+            cancelBgDexopt = isCancelBgDexopt.value,
             cachedFreezer = isCachedFreezer.value,
             disableAutoBrightness = isDisableAutoBrightness.value,
             disableQuickTap = isDisableQuickTap.value,
@@ -605,6 +614,7 @@ class SettingsRepository(
                 isLockRefreshRate,
                 isFixedPerformanceMode,
                 isBoostRam,
+                isCancelBgDexopt,
                 isCachedFreezer,
                 isDisableAutoBrightness,
                 isDisableQuickTap,

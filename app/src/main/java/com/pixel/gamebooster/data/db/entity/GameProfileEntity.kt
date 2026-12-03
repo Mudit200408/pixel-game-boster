@@ -14,6 +14,7 @@ data class GameProfileEntity(
     val lockRefreshRate: Boolean = true,
     val fixedPerformanceMode: Boolean = false,
     val boostRam: Boolean = true,
+    val cancelBgDexopt: Boolean = true,
     val cachedFreezer: Boolean = true,
     val disableAutoBrightness: Boolean = true,
     val disableQuickTap: Boolean = true,
