@@ -163,11 +163,14 @@ fun SettingsSheet(
         }
     }
 
+    val maxRefreshRateHz = remember(context) {
+        com.pixel.gamebooster.utils.RefreshRateUtils.getMaxSupportedRefreshRate(context)
+    }
     val permissionItems = listOf(
         PermissionItem(
             id = "shizuku",
             title = stringResource(R.string.settings_perm_shizuku_title),
-            description = stringResource(R.string.settings_perm_shizuku_desc),
+            description = stringResource(R.string.settings_perm_shizuku_desc, maxRefreshRateHz),
             isGranted = isShizukuGranted,
             icon = Icons.Rounded.Terminal,
             onFix = {

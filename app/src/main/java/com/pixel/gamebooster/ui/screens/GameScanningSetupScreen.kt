@@ -221,9 +221,12 @@ fun GameScanningSetupScreen(
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "scanSubtitleTransition",
         ) { state ->
+            val maxRefreshRateHz = remember(context) {
+                com.pixel.gamebooster.utils.RefreshRateUtils.getMaxSupportedRefreshRate(context)
+            }
             val subtitle = when (state) {
                 GameScanState.SCANNING -> stringResource(R.string.scan_subtitle_scanning)
-                GameScanState.OPTIMIZING -> stringResource(R.string.scan_subtitle_optimizing)
+                GameScanState.OPTIMIZING -> stringResource(R.string.scan_subtitle_optimizing, maxRefreshRateHz)
                 GameScanState.READY -> if (detectedGames.isNotEmpty()) {
                     stringResource(R.string.scan_subtitle_ready_found)
                 } else {

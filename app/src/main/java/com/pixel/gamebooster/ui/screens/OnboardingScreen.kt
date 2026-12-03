@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,17 +86,21 @@ fun OnboardingScreen(
     repo: SettingsRepository? = null,
 ) {
     val view = LocalView.current
+    val context = LocalContext.current
+    val maxRefreshRateHz = remember(context) {
+        com.pixel.gamebooster.utils.RefreshRateUtils.getMaxSupportedRefreshRate(context)
+    }
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 3 })
 
     val slides = listOf(
         OnboardingSlide(
             title = stringResource(R.string.onboarding_slide1_title),
-            description = stringResource(R.string.onboarding_slide1_desc),
+            description = stringResource(R.string.onboarding_slide1_desc, maxRefreshRateHz),
         ),
         OnboardingSlide(
-            title = stringResource(R.string.onboarding_slide2_title),
-            description = stringResource(R.string.onboarding_slide2_desc),
+            title = stringResource(R.string.onboarding_slide2_title, maxRefreshRateHz),
+            description = stringResource(R.string.onboarding_slide2_desc, maxRefreshRateHz),
         ),
         OnboardingSlide(
             title = stringResource(R.string.onboarding_slide3_title),

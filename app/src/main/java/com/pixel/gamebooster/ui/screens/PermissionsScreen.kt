@@ -149,6 +149,9 @@ fun PermissionsScreen(
 
     val headerState = rememberPullTitleHeaderState(minHeight = 44.dp, maxHeight = 76.dp)
     val adaptive = rememberAdaptiveLayoutInfo()
+    val maxRefreshRateHz = remember(context) {
+        com.pixel.gamebooster.utils.RefreshRateUtils.getMaxSupportedRefreshRate(context)
+    }
 
     val shizukuCard = @Composable {
         // 1. Shizuku / Root ADB privilege (MANDATORY)
@@ -156,7 +159,7 @@ fun PermissionsScreen(
             PermissionCard(
                 icon = Icons.Rounded.Terminal,
                 title = stringResource(R.string.perm_shizuku_title),
-                description = stringResource(R.string.perm_shizuku_desc),
+                description = stringResource(R.string.perm_shizuku_desc, maxRefreshRateHz),
                 isGranted = isShizukuGranted,
                 isMandatory = true,
                 actionLabel = if (isShizukuAvailable) {
@@ -177,7 +180,7 @@ fun PermissionsScreen(
                     stringResource(R.string.perm_shizuku_not_running)
                 } else null,
                 dependentFeatures = listOf(
-                    stringResource(R.string.perm_feature_120hz),
+                    stringResource(R.string.perm_feature_120hz, maxRefreshRateHz),
                     stringResource(R.string.perm_feature_app_suspension),
                     stringResource(R.string.perm_feature_ram_cache),
                     stringResource(R.string.perm_feature_wifi_mode),

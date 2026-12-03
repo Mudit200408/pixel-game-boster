@@ -5,6 +5,7 @@ import android.hardware.display.DisplayManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Display
+import kotlin.math.roundToInt
 
 object RefreshRateUtils {
     private const val TAG = "PixelGameBooster:RR"
@@ -20,11 +21,11 @@ object RefreshRateUtils {
         }.getOrDefault(60f)
         val peak = runCatching {
             Settings.System.getFloat(context.contentResolver, "peak_refresh_rate")
-        }.getOrDefault(120f)
+        }.getOrDefault(getMaxSupportedRefreshRate(context).toFloat())
         return RefreshRateSnapshot(min, peak)
     }
 
-    fun applyFixedRefreshRate(context: Context, rate: Float = 120f) {
+    fun applyFixedRefreshRate(context: Context, rate: Float = getMaxSupportedRefreshRate(context).toFloat()) {
         val formatted = if (rate % 1f == 0f) rate.toInt().toString() else rate.toString()
         val overrides = ManagedSettingsRegistry.REFRESH_RATE_GROUP.associate { it.id to formatted }
         SystemSettingSnapshotManager.apply(
@@ -34,18 +35,68 @@ object RefreshRateUtils {
         )
     }
 
-    fun lockPreferredDisplayMode(context: Context, rate: Int = 120): Boolean {
+    internal fun selectMaxRefreshRate(rates: List<Int>, fallbackHz: Int = 120): Int {
+        return rates.filter { it > 0 }.maxOrNull() ?: fallbackHz
+    }
+
+    fun getMaxSupportedRefreshRate(context: Context): Int {
+        return runCatching {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching 120
+            val activeMode = display.mode
+            val allModes = display.supportedModes.orEmpty().toList()
+            val sameResModes = if (activeMode != null) {
+                allModes.filter {
+                    it.physicalWidth == activeMode.physicalWidth &&
+                        it.physicalHeight == activeMode.physicalHeight
+                }
+            } else {
+                emptyList()
+            }
+            val rates = (sameResModes.ifEmpty { allModes })
+                .map { it.refreshRate.roundToInt() }
+            selectMaxRefreshRate(rates)
+        }.getOrDefault(120)
+    }
+
+    fun resolveSupportedRefreshRate(context: Context, desiredHz: Int): Int {
+        return runCatching {
+            val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+            val display = dm?.getDisplay(Display.DEFAULT_DISPLAY) ?: return@runCatching desiredHz
+            val activeMode = display.mode
+            val allModes = display.supportedModes.orEmpty().toList()
+            val sameResModes = if (activeMode != null) {
+                allModes.filter {
+                    it.physicalWidth == activeMode.physicalWidth &&
+                        it.physicalHeight == activeMode.physicalHeight
+                }
+            } else {
+                emptyList()
+            }
+            val rates = (sameResModes.ifEmpty { allModes })
+                .map { it.refreshRate.roundToInt() }
+                .filter { it > 0 }
+                .distinct()
+                .sorted()
+            if (rates.isEmpty()) return@runCatching desiredHz
+            if (desiredHz in rates) return@runCatching desiredHz
+            rates.lastOrNull { it <= desiredHz } ?: rates.first()
+        }.getOrDefault(desiredHz)
+    }
+
+    fun lockPreferredDisplayMode(context: Context, rate: Int = getMaxSupportedRefreshRate(context)): Boolean {
         return try {
             val dm = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
             val display = dm?.getDisplay(Display.DEFAULT_DISPLAY)
             val mode = display?.mode
             val width = mode?.physicalWidth ?: 1080
             val height = mode?.physicalHeight ?: 2400
+            val resolvedRate = resolveSupportedRefreshRate(context, rate)
 
             // cmd display set-user-preferred-display-mode <width> <height> <refreshRate> <displayId>
-            val cmd = "cmd display set-user-preferred-display-mode $width $height $rate 0"
+            val cmd = "cmd display set-user-preferred-display-mode $width $height $resolvedRate 0"
             ShellUtils.runCommand(context, cmd)
-            Log.d(TAG, "Locked physical display mode to ${width}x${height}@${rate}Hz")
+            Log.d(TAG, "Locked physical display mode to ${width}x${height}@${resolvedRate}Hz (requested=${rate}Hz)")
             true
         } catch (e: Exception) {
             Log.e(TAG, "Failed to lock physical display mode", e)

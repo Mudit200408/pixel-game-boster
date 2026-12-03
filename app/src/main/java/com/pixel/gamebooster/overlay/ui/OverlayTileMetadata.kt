@@ -16,7 +16,10 @@ import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiLock
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.overlay.model.OverlayBlockType
@@ -24,6 +27,7 @@ import com.pixel.gamebooster.overlay.model.OverlayTileCategory
 import com.pixel.gamebooster.overlay.model.OverlayTileType
 import com.pixel.gamebooster.overlay.model.OverlayUiState
 import com.pixel.gamebooster.overlay.model.TelemetryMetric
+import com.pixel.gamebooster.utils.RefreshRateUtils
 
 @StringRes
 fun OverlayTileType.labelRes(): Int = when (this) {
@@ -48,8 +52,18 @@ fun OverlayTileType.labelRes(): Int = when (this) {
 }
 
 @Composable
+fun OverlayTileType.labelText(): String = when (this) {
+    OverlayTileType.LOCK_120HZ -> {
+        val context = LocalContext.current
+        val maxHz = remember(context) { RefreshRateUtils.getMaxSupportedRefreshRate(context) }
+        stringResource(R.string.perf_force_120hz_title, maxHz)
+    }
+    else -> stringResource(labelRes())
+}
+
+@Composable
 fun OverlayTileType.iconVector(): ImageVector = when (this) {
-    OverlayTileType.LOCK_120HZ -> ImageVector.vectorResource(R.drawable.ic_120hz)
+    OverlayTileType.LOCK_120HZ -> ImageVector.vectorResource(R.drawable.ic_hz_lock)
     OverlayTileType.GAME_DND -> Icons.Rounded.DoNotDisturbOn
     OverlayTileType.SCREEN_RECORD -> ImageVector.vectorResource(R.drawable.ic_screen_record)
     OverlayTileType.SCREENSHOT -> ImageVector.vectorResource(R.drawable.ic_screenshot)

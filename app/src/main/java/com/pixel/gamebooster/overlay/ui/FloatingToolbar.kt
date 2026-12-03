@@ -22,9 +22,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -34,6 +36,7 @@ import com.pixel.gamebooster.R
 import com.pixel.gamebooster.overlay.model.OverlayUiState
 import com.pixel.gamebooster.ui.theme.GoogleSansFlexRounded
 import com.pixel.gamebooster.utils.HapticUtil
+import com.pixel.gamebooster.utils.RefreshRateUtils
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -103,8 +106,12 @@ fun FloatingToolbar(
                 )
             }
 
-            // 120Hz Toggle Button (if available)
+            // Max Refresh Rate Toggle Button (if available)
             if (onToggle120Hz != null) {
+                val context = LocalContext.current
+                val maxRefreshRateHz = remember(context) {
+                    RefreshRateUtils.getMaxSupportedRefreshRate(context)
+                }
                 FilledIconToggleButton(
                     checked = state.lockRefreshRate,
                     onCheckedChange = {
@@ -124,7 +131,7 @@ fun FloatingToolbar(
                     ),
                 ) {
                     Text(
-                        text = "120",
+                        text = maxRefreshRateHz.toString(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = GoogleSansFlexRounded,
                             fontWeight = FontWeight.Bold,

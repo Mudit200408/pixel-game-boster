@@ -103,6 +103,7 @@ import com.pixel.gamebooster.overlay.ui.ExpressiveSystemSlider
 import com.pixel.gamebooster.overlay.ui.M3EActionTile
 import com.pixel.gamebooster.overlay.ui.iconVector
 import com.pixel.gamebooster.overlay.ui.labelRes
+import com.pixel.gamebooster.overlay.ui.labelText
 import com.pixel.gamebooster.overlay.ui.titleRes
 import com.pixel.gamebooster.ui.components.FloatingBackTitleToolbar
 import com.pixel.gamebooster.ui.core.cards.IconToggleItem
@@ -478,7 +479,7 @@ private fun ActionButtonsSwitchesSection(
                         categoryTiles.forEachIndexed { index, tile ->
                             val isEnabled = layout.tiles.contains(tile)
                             IconToggleItem(
-                                title = stringResource(tile.labelRes()),
+                                title = tile.labelText(),
                                 icon = tile.iconVector(),
                                 checked = isEnabled,
                                 onCheckedChange = { enabled -> onToggleTile(tile, enabled) },
@@ -1263,7 +1264,7 @@ private fun DraggablePreviewTileGrid(
                             ) {
                                 M3EActionTile(
                                     icon = tile.iconVector(),
-                                    label = stringResource(tile.labelRes()),
+                                    label = tile.labelText(),
                                     isActive = false,
                                     onClick = {},
                                     interactive = false,

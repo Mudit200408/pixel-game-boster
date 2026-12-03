@@ -227,7 +227,7 @@ fun ExpandedPanel(
                                             rowTiles.forEach { tile ->
                                                 M3EActionTile(
                                                     icon = tile.iconVector(),
-                                                    label = stringResource(tile.labelRes()),
+                                                    label = tile.labelText(),
                                                     isActive = tile.isActiveIn(state),
                                                     onClick = { viewModel.onTileClick(tile) },
                                                     modifier = Modifier.weight(1f),

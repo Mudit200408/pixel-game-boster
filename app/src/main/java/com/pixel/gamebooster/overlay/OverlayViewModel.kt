@@ -24,7 +24,6 @@ import com.pixel.gamebooster.overlay.model.OverlayTileType
 import com.pixel.gamebooster.overlay.model.OverlayUiState
 import com.pixel.gamebooster.overlay.model.TelemetryMetric
 import com.pixel.gamebooster.utils.GameModeManager
-import com.pixel.gamebooster.utils.RefreshRateUtils
 import com.pixel.gamebooster.utils.ShellUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -466,12 +465,7 @@ class OverlayViewModel(
         val targetLock = !_uiState.value.lockRefreshRate
         _uiState.update { it.copy(lockRefreshRate = targetLock) }
         scope.launch(Dispatchers.IO) {
-            if (targetLock) {
-                RefreshRateUtils.applyFixedRefreshRate(context, 120f)
-                RefreshRateUtils.lockPreferredDisplayMode(context, 120)
-            } else {
-                RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = true)
-            }
+            GameModeManager.setRefreshRateLockLive(context, targetLock)
             updatePersistedProfile { it.copy(lockRefreshRate = targetLock) }
         }
     }

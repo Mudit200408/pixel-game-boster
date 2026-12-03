@@ -8,16 +8,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BrightnessAuto
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.unit.dp
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.data.model.GameProfile
@@ -130,6 +132,10 @@ private fun DisplayRefreshSection(
     onDisableBrightnessChange: (Boolean) -> Unit,
     onLockBackGestureChange: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val maxRefreshRateHz = remember(context) {
+        com.pixel.gamebooster.utils.RefreshRateUtils.getMaxSupportedRefreshRate(context)
+    }
     androidx.compose.material3.Text(
         text = stringResource(R.string.perf_section_display_refresh),
         style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
@@ -139,10 +145,10 @@ private fun DisplayRefreshSection(
 
     RoundedCardContainer {
         IconToggleItem(
-            title = stringResource(R.string.perf_force_120hz_title),
-            subtitle = stringResource(R.string.perf_force_120hz_desc),
-            command = stringResource(R.string.perf_force_120hz_cmd),
-            icon = Icons.Rounded.Speed,
+            title = stringResource(R.string.perf_force_120hz_title, maxRefreshRateHz),
+            subtitle = stringResource(R.string.perf_force_120hz_desc, maxRefreshRateHz),
+            command = stringResource(R.string.perf_force_120hz_cmd, maxRefreshRateHz),
+            icon = ImageVector.vectorResource(R.drawable.ic_hz_lock),
             isChecked = lockRefresh,
             onCheckedChange = onLockRefreshChange,
             index = 0,

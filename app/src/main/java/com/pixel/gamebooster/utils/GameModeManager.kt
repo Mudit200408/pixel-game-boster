@@ -598,11 +598,12 @@ object GameModeManager {
                 restoreBackGestureLock(context)
             }
 
-            // 3. Fixed 120Hz Refresh Rate & Preferred Mode
+            // 3. Refresh Rate Lock (highest supported refresh rate up to 120Hz)
             if (profile.lockRefreshRate) {
                 try {
-                    RefreshRateUtils.applyFixedRefreshRate(context, 120f)
-                    RefreshRateUtils.lockPreferredDisplayMode(context, 120)
+                    val maxSupportedHz = RefreshRateUtils.resolveSupportedRefreshRate(context, 120)
+                    RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
+                    RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
                     didLockDisplayPreferredMode = true
                     persistDisplayModeSnapshot(context)
                 } catch (e: Exception) {
@@ -631,45 +632,16 @@ object GameModeManager {
                 )
             }
 
-            // 6. Freeze user-selected background apps (Custom app suspension)
-            val appsToSuspend = profile.suspendedApps.filterTo(mutableSetOf()) { it != packageName }
-            activeGameSuspendedApps = appsToSuspend
-            if (appsToSuspend.isNotEmpty()) {
-                val suspendCmd = appsToSuspend.joinToString("; ") { pkg ->
-                    val q = shellQuote(pkg)
-                    "cmd package suspend --user 0 $q; am force-stop $q"
-                }
-                ShellUtils.runCommand(context, suspendCmd)
-                Log.d(TAG, "Suspended ${appsToSuspend.size} user background apps: $appsToSuspend")
-            }
-
-            // 6b. Restrict background execution via AppOps + Standby Bucket (blocks background jobs/syncs)
-            val appsToRestrictBg = if (profile.restrictBackgroundApps) appsToSuspend else emptySet()
-            activeGameRestrictedBgApps = appsToRestrictBg
-            if (appsToRestrictBg.isNotEmpty()) {
-                val appOpsCmds = appsToRestrictBg.map { pkg ->
-                    "cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND ignore"
-                }
-                val standbyCmds = snapshotAndRestrictStandbyBuckets(context, appsToRestrictBg)
-                ShellUtils.runCommand(context, (appOpsCmds + standbyCmds).joinToString("; "))
-                Log.d(TAG, "Restricted background execution & standby buckets for ${appsToRestrictBg.size} apps")
-            }
-
-            // 7. Freeze system services (skip services already disabled before launch)
-            val alreadyDisabledOutput = ShellUtils.runCommandWithOutput(context, "pm list packages -d")
-            val alreadyDisabledPkgs = alreadyDisabledOutput
-                ?.lineSequence()
-                ?.mapNotNull { it.trim().removePrefix("package:").takeIf { p -> p.isNotEmpty() } }
-                ?.toSet()
-                ?: emptySet()
-            val servicesToSuspend = repo.suspendedServices.value.filterTo(mutableSetOf()) { key ->
-                !alreadyDisabledPkgs.contains(key) &&
-                    !(key == "com.google.android.apps.turbo" && alreadyDisabledPkgs.contains("com.google.android.turboadapter"))
-            }
-            persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend, appsToRestrictBg)
-            val sysCmds = buildSystemServiceCommands(servicesToSuspend, suspend = true)
-            if (sysCmds.isNotEmpty()) {
-                ShellUtils.runCommand(context, sysCmds.joinToString("; "))
+            // 6. Freeze user-selected background apps, restrict background execution, and freeze system services
+            val suspendCmds = prepareAppSuspension(
+                context = context,
+                gamePackage = packageName,
+                apps = profile.suspendedApps,
+                services = repo.suspendedServices.value,
+                restrictBackgroundApps = profile.restrictBackgroundApps,
+            )
+            if (suspendCmds.isNotEmpty()) {
+                ShellUtils.execute(suspendCmds.joinToString("; "))
             }
 
             // 8. Game Manager intervention + Fixed Performance Mode (opt-in under Performance mode)
@@ -1529,6 +1501,30 @@ object GameModeManager {
                 ids = ids,
                 extraTailCommands = buildRestoreTailCommands(snapshottedValues),
             )
+        }
+    }
+
+    fun setRefreshRateLockLive(context: Context, enabled: Boolean) {
+        if (enabled) {
+            try {
+                val maxSupportedHz = RefreshRateUtils.getMaxSupportedRefreshRate(context)
+                RefreshRateUtils.applyFixedRefreshRate(context, maxSupportedHz.toFloat())
+                val locked = RefreshRateUtils.lockPreferredDisplayMode(context, maxSupportedHz)
+                if (locked) {
+                    didLockDisplayPreferredMode = true
+                    persistDisplayModeSnapshot(context)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed live refresh rate lock", e)
+            }
+        } else {
+            try {
+                RefreshRateUtils.restoreRefreshRate(context, includePreferredDisplayReset = true)
+                didLockDisplayPreferredMode = false
+                clearDisplayModeSnapshot(context)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed live refresh rate unlock", e)
+            }
         }
     }
 

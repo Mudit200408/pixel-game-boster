@@ -41,9 +41,9 @@
 
     <!-- OnboardingScreen (onboarding_) -->
     <string name="onboarding_slide1_title">Pixel Game Booster</string>
-    <string name="onboarding_slide1_desc">Built for Pixel phones. Locks 120Hz, clears memory, and pauses background apps for smoother gaming.</string>
-    <string name="onboarding_slide2_title">120Hz Display Lock</string>
-    <string name="onboarding_slide2_desc">Locks your screen to a steady 120Hz to prevent sudden drops to 60Hz or 30Hz while playing.</string>
+    <string name="onboarding_slide1_desc">Built for Pixel phones. Locks %1$dHz, clears memory, and pauses background apps for smoother gaming.</string>
+    <string name="onboarding_slide2_title">%1$dHz Display Lock</string>
+    <string name="onboarding_slide2_desc">Locks your screen to a steady %1$dHz to prevent sudden drops to 60Hz or 30Hz while playing.</string>
     <string name="onboarding_slide3_title">Selective App Freezing</string>
     <string name="onboarding_slide3_desc">Pauses heavy background apps and sync while you play, freeing up RAM and CPU without uninstalling anything.</string>
     <string name="onboarding_btn_skip">Skip</string>
@@ -58,12 +58,12 @@
     <string name="perm_status_optimizations_ready">Optimizations Ready</string>
     <string name="perm_status_shizuku_required">Shizuku Required</string>
     <string name="perm_shizuku_title">Shizuku / Root ADB</string>
-    <string name="perm_shizuku_desc">Needed to lock 120Hz, freeze apps, and clear RAM.</string>
+    <string name="perm_shizuku_desc">Needed to lock %1$dHz, freeze apps, and clear RAM.</string>
     <string name="perm_action_grant">Grant Permission</string>
     <string name="perm_action_launch_shizuku">Launch Shizuku</string>
     <string name="perm_action_pairing_guide">Pairing Guide</string>
     <string name="perm_shizuku_not_running">Shizuku isn\'t running. Open Shizuku to start it, or view the Pairing Guide.</string>
-    <string name="perm_feature_120hz">120Hz Hardware Panel Lock</string>
+    <string name="perm_feature_120hz">%1$dHz Hardware Panel Lock</string>
     <string name="perm_feature_app_suspension">Background App Suspension</string>
     <string name="perm_feature_ram_cache">RAM &amp; Cache Optimization</string>
     <string name="perm_feature_wifi_mode">Low-Latency Wi-Fi Mode</string>
@@ -91,7 +91,7 @@
     <string name="scan_headline_found_games">Found %1$d Games</string>
     <string name="scan_headline_ready">System Ready</string>
     <string name="scan_subtitle_scanning">Auto-detecting and configuring game profiles</string>
-    <string name="scan_subtitle_optimizing">Setting up 120Hz display and memory boost</string>
+    <string name="scan_subtitle_optimizing">Setting up %1$dHz display and memory boost</string>
     <string name="scan_subtitle_ready_found">Your games are set up and ready to play</string>
     <string name="scan_subtitle_ready_empty">No games detected · You can add custom games anytime</string>
     <string name="scan_section_auto_configured">Auto-Configured Games</string>
@@ -100,9 +100,9 @@
     <string name="display_header_title">Display</string>
     <string name="perf_header_title">Display &amp; Memory</string>
     <string name="perf_section_display_refresh">Display</string>
-    <string name="perf_force_120hz_title">Force 120Hz Physical Display Mode</string>
-    <string name="perf_force_120hz_desc">Locks your screen to 120Hz to stop sudden frame drops.</string>
-    <string name="perf_force_120hz_cmd" translatable="false">cmd display set-user-preferred-display-mode &lt;W&gt; &lt;H&gt; 120 0</string>
+    <string name="perf_force_120hz_title">Force %1$dHz Physical Display Mode</string>
+    <string name="perf_force_120hz_desc">Locks your screen to %1$dHz to stop sudden frame drops.</string>
+    <string name="perf_force_120hz_cmd" translatable="false">cmd display set-user-preferred-display-mode &lt;W&gt; &lt;H&gt; %1$d 0</string>
     <string name="perf_section_memory_kernel">Memory</string>
     <string name="perf_purge_ram_title">Purge RAM &amp; ZRAM</string>
     <string name="perf_purge_ram_desc">Clears background apps from RAM to free up memory.</string>
@@ -210,7 +210,7 @@
     <string name="settings_version">Version %1$s</string>
     <string name="settings_version_fallback" translatable="false">1.0.0</string>
     <string name="settings_perm_shizuku_title">Privileged Shell (Shizuku / Root)</string>
-    <string name="settings_perm_shizuku_desc">Allows 120Hz locking, app freezing, and system boosts.</string>
+    <string name="settings_perm_shizuku_desc">Allows %1$dHz locking, app freezing, and system boosts.</string>
     <string name="settings_perm_accessibility_title">Accessibility Window Trigger</string>
     <string name="settings_perm_accessibility_desc">Detects when games open without draining battery.</string>
     <string name="settings_perm_usage_title">Usage Statistics Access</string>
