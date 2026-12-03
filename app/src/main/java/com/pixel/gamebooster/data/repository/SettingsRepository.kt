@@ -54,6 +54,7 @@ class SettingsRepository(
         const val KEY_WIFI_LOCK_SUFFICIENCY = "wifi_lock_sufficiency"
         const val KEY_WIFI_PREVENT_ARP = "wifi_prevent_arp"
         const val KEY_RESTRICT_BG_NETWORK = "restrict_bg_network"
+        const val KEY_DISABLE_MOBILE_DATA_ALWAYS_ON = "disable_mobile_data_always_on"
         const val KEY_DISABLE_NEARBY_SCANNING = "disable_nearby_scanning"
         const val KEY_BLOCK_BATTERY_SAVER = "block_battery_saver"
         const val KEY_PAUSE_AUTO_SYNC = "pause_auto_sync"
@@ -133,6 +134,7 @@ class SettingsRepository(
     val isWifiLockSufficiency = MutableStateFlow(prefs.getBoolean(KEY_WIFI_LOCK_SUFFICIENCY, true))
     val isWifiPreventArp = MutableStateFlow(prefs.getBoolean(KEY_WIFI_PREVENT_ARP, true))
     val isRestrictBgNetwork = MutableStateFlow(prefs.getBoolean(KEY_RESTRICT_BG_NETWORK, false))
+    val isDisableMobileDataAlwaysOn = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_MOBILE_DATA_ALWAYS_ON, false))
     val isDisableNearbyScanning = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false))
     val isBlockBatterySaver = MutableStateFlow(prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true))
     val isPauseAutoSync = MutableStateFlow(prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true))
@@ -198,6 +200,7 @@ class SettingsRepository(
             KEY_WIFI_LOCK_SUFFICIENCY -> isWifiLockSufficiency.value = prefs.getBoolean(KEY_WIFI_LOCK_SUFFICIENCY, true)
             KEY_WIFI_PREVENT_ARP -> isWifiPreventArp.value = prefs.getBoolean(KEY_WIFI_PREVENT_ARP, true)
             KEY_RESTRICT_BG_NETWORK -> isRestrictBgNetwork.value = prefs.getBoolean(KEY_RESTRICT_BG_NETWORK, false)
+            KEY_DISABLE_MOBILE_DATA_ALWAYS_ON -> isDisableMobileDataAlwaysOn.value = prefs.getBoolean(KEY_DISABLE_MOBILE_DATA_ALWAYS_ON, false)
             KEY_DISABLE_NEARBY_SCANNING -> isDisableNearbyScanning.value = prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false)
             KEY_BLOCK_BATTERY_SAVER -> isBlockBatterySaver.value = prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true)
             KEY_PAUSE_AUTO_SYNC -> isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
@@ -355,6 +358,11 @@ class SettingsRepository(
     fun setRestrictBgNetwork(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_RESTRICT_BG_NETWORK, enabled).apply()
         isRestrictBgNetwork.value = enabled
+    }
+
+    fun setDisableMobileDataAlwaysOn(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DISABLE_MOBILE_DATA_ALWAYS_ON, enabled).apply()
+        isDisableMobileDataAlwaysOn.value = enabled
     }
 
     fun setDisableNearbyScanning(enabled: Boolean) {
@@ -581,6 +589,7 @@ class SettingsRepository(
             wifiLockSufficiency = isWifiLockSufficiency.value,
             wifiPreventArp = isWifiPreventArp.value,
             restrictBackgroundNetwork = isRestrictBgNetwork.value,
+            disableMobileDataAlwaysOn = isDisableMobileDataAlwaysOn.value,
             disableNearbyScanning = isDisableNearbyScanning.value,
             blockBatterySaver = isBlockBatterySaver.value,
             pauseAutoSync = isPauseAutoSync.value,
@@ -625,6 +634,7 @@ class SettingsRepository(
                 isWifiLockSufficiency,
                 isWifiPreventArp,
                 isRestrictBgNetwork,
+                isDisableMobileDataAlwaysOn,
                 isDisableNearbyScanning,
                 isBlockBatterySaver,
                 isPauseAutoSync,
