@@ -1,7 +1,10 @@
 package com.pixel.gamebooster.overlay
 
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -67,6 +70,7 @@ object GameOverlayManager {
     private var isDraggingPill: Boolean = false
     private var appContext: Context? = null
     private var configCallbacks: ComponentCallbacks? = null
+    private var homePressReceiver: BroadcastReceiver? = null
     private var activePackageName: String? = null
 
     fun clampY(
@@ -345,6 +349,7 @@ object GameOverlayManager {
         when (newDisplayState) {
             OverlayDisplayState.COLLAPSED_PILL,
             OverlayDisplayState.TOOLBAR -> {
+                unregisterHomePressReceiver()
                 val (_, screenHeight) = getScreenSizePx(ctx, wm)
                 val density = view.resources.displayMetrics.density
                 params.width = WindowManager.LayoutParams.WRAP_CONTENT
@@ -366,6 +371,7 @@ object GameOverlayManager {
                 }
             }
             OverlayDisplayState.EXPANDED_PANEL -> {
+                registerHomePressReceiver(ctx)
                 savedPillX = 0
                 params.gravity = Gravity.TOP or Gravity.START
                 params.x = 0
@@ -551,6 +557,8 @@ object GameOverlayManager {
         owner?.onPause()
         owner?.onDestroy()
 
+        unregisterHomePressReceiver()
+
         runCatching {
             configCallbacks?.let { cb -> appContext?.unregisterComponentCallbacks(cb) }
         }
@@ -573,5 +581,41 @@ object GameOverlayManager {
         isDraggingPill = false
         appContext = null
         Log.d(TAG, "Overlay hidden and destroyed successfully")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun registerHomePressReceiver(context: Context) {
+        if (homePressReceiver != null) return
+        val ctx = appContext ?: context.applicationContext
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(recvContext: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_CLOSE_SYSTEM_DIALOGS) {
+                    collapseExpandedPanelImmediately()
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+        runCatching {
+            ContextCompat.registerReceiver(ctx, receiver, filter, ContextCompat.RECEIVER_EXPORTED)
+            homePressReceiver = receiver
+        }.onFailure { e ->
+            Log.w(TAG, "Failed to register home press receiver", e)
+        }
+    }
+
+    private fun unregisterHomePressReceiver() {
+        val receiver = homePressReceiver ?: return
+        homePressReceiver = null
+        runCatching {
+            appContext?.unregisterReceiver(receiver)
+        }
+    }
+
+    private fun collapseExpandedPanelImmediately() {
+        val vm = overlayViewModel ?: return
+        if (vm.uiState.value.displayState == OverlayDisplayState.EXPANDED_PANEL) {
+            vm.setDisplayState(OverlayDisplayState.COLLAPSED_PILL)
+        }
+        updateLayout(OverlayDisplayState.COLLAPSED_PILL)
     }
 }

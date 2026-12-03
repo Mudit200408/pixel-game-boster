@@ -1054,7 +1054,6 @@ object GameModeManager {
     ) {
         Log.d(TAG, "onGameBackground: old=$oldPackage, new=$newPackage, active=$isGameModeActive, activePkg=$activeGamePackage")
         if (!isGameModeActive) return
-        if (newPackage == context.packageName) return
         if (newPackage == "com.google.android.gms" ||
             newPackage == "com.android.vending" ||
             newPackage == "android" ||
