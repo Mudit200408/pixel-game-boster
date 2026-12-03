@@ -187,12 +187,15 @@ class SystemSettingSnapshotManagerTest {
         val setting = ManagedSettingsRegistry.BACK_SCALE_LEFT
         Settings.Secure.putString(context.contentResolver, setting.key, "1.25")
 
+        val applyCmds = mutableListOf<String>()
         SystemSettingSnapshotManager.apply(
             context = context,
             settings = listOf(setting),
-            commandRunner = {},
+            commandRunner = { applyCmds.add(it) },
         )
-        assertEquals("-1", Settings.Secure.getString(context.contentResolver, setting.key))
+        assertEquals(listOf("settings put secure back_gesture_inset_scale_left -1"), applyCmds)
+        // Simulate shell having applied "-1" on device
+        Settings.Secure.putString(context.contentResolver, setting.key, "-1")
 
         // Second snapshot while system holds "-1" must NOT overwrite original "1.25"
         val second = SystemSettingSnapshotManager.snapshotIfAbsent(context, listOf(setting))
@@ -205,7 +208,6 @@ class SystemSettingSnapshotManagerTest {
             ids = setOf(setting.id),
             commandRunner = { restoreCmds.add(it) },
         )
-        assertEquals("1.25", Settings.Secure.getString(context.contentResolver, setting.key))
         assertEquals(listOf("settings put secure back_gesture_inset_scale_left 1.25"), restoreCmds)
     }
 
@@ -236,8 +238,8 @@ class SystemSettingSnapshotManagerTest {
         val specIdx = cmd.indexOf("private_dns_specifier 'dns.quad9.net'")
         val modeIdx = cmd.indexOf("private_dns_mode hostname")
         assertTrue("Expected specifier before mode in: $cmd", specIdx in 0 until modeIdx)
-        assertEquals("dns.quad9.net", Settings.Global.getString(context.contentResolver, "private_dns_specifier"))
-        assertEquals("hostname", Settings.Global.getString(context.contentResolver, "private_dns_mode"))
+        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_MODE.id))
+        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_SPECIFIER.id))
     }
 
     @Test
@@ -318,13 +320,12 @@ class SystemSettingSnapshotManagerTest {
         GameModeManager.setPrivateDnsBypassLive(context, true)
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_MODE.id))
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_SPECIFIER.id))
-        assertEquals("off", Settings.Global.getString(context.contentResolver, "private_dns_mode"))
 
         GameModeManager.setBlockBatterySaverLive(context, true)
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.LOW_POWER.id))
 
         // Without Shizuku in Robolectric, writeLocalOnApplyRestore=false snapshots are preserved for recovery,
-        // while writeLocalOnApplyRestore=true keys (private_dns_mode, columbus_enabled, screen_brightness_mode, back_scale_*) clear immediately.
+        // while writeLocalOnApplyRestore=true (only screen_brightness_mode) clears when WRITE_SETTINGS is granted.
         GameModeManager.setCachedFreezerLive(context, false)
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.CACHED_APPS_FREEZER.id))
 
@@ -332,9 +333,7 @@ class SystemSettingSnapshotManagerTest {
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.WIFI_SCAN_THROTTLE_ENABLED.id))
 
         GameModeManager.setPrivateDnsBypassLive(context, false)
-        assertEquals("hostname", Settings.Global.getString(context.contentResolver, "private_dns_mode"))
-        assertEquals("one.one.one.one", Settings.Global.getString(context.contentResolver, "private_dns_specifier"))
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_MODE.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.PRIVATE_DNS_MODE.id))
 
         GameModeManager.setBlockBatterySaverLive(context, false)
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.LOW_POWER.id))
@@ -346,7 +345,6 @@ class SystemSettingSnapshotManagerTest {
         Settings.Secure.putString(context.contentResolver, "back_gesture_inset_scale_right", "1.0")
 
         GameModeManager.setQuickTapLive(context, true)
-        assertEquals("0", Settings.Secure.getString(context.contentResolver, "columbus_enabled"))
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.COLUMBUS_ENABLED.id))
 
         GameModeManager.setAutoBrightnessDisabledLive(context, true)
@@ -363,8 +361,7 @@ class SystemSettingSnapshotManagerTest {
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id))
 
         GameModeManager.setQuickTapLive(context, false)
-        assertEquals("1", Settings.Secure.getString(context.contentResolver, "columbus_enabled"))
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.COLUMBUS_ENABLED.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.COLUMBUS_ENABLED.id))
 
         GameModeManager.setAutoBrightnessDisabledLive(context, false)
         assertEquals("1", Settings.System.getString(context.contentResolver, "screen_brightness_mode"))
@@ -377,7 +374,7 @@ class SystemSettingSnapshotManagerTest {
         assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.ADAPTIVE_CONNECTIVITY_ENABLED.id))
 
         GameModeManager.setBackGestureLock(context, false)
-        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.BACK_SCALE_LEFT.id))
 
         // Confirm explicit commandRunner clears remaining shell-pending snapshots on success
         SystemSettingSnapshotManager.restore(
@@ -422,14 +419,20 @@ class SystemSettingSnapshotManagerTest {
 
         GameModeManager.restoreGameMode(context, "com.example.game", repo)
         val deadline = System.currentTimeMillis() + 3000L
-        while (SystemSettingSnapshotManager.getActiveIds(context).isNotEmpty() && System.currentTimeMillis() < deadline) {
+        while (
+            (GameModeManager.isGameModeActive ||
+                SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.id)) &&
+            System.currentTimeMillis() < deadline
+        ) {
             Thread.sleep(25L)
         }
 
         assertFalse(GameModeManager.isGameModeActive)
-        assertTrue(SystemSettingSnapshotManager.getActiveIds(context).isEmpty())
+        // SCREEN_BRIGHTNESS_MODE (writeLocalOnApplyRestore=true) restores locally and clears;
+        // COLUMBUS_ENABLED (writeLocalOnApplyRestore=false) stays pending without Shizuku in Robolectric.
+        assertFalse(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE.id))
         assertEquals("1", Settings.System.getString(context.contentResolver, "screen_brightness_mode"))
-        assertEquals("1", Settings.Secure.getString(context.contentResolver, "columbus_enabled"))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.COLUMBUS_ENABLED.id))
     }
 
     @Test
@@ -461,10 +464,11 @@ class SystemSettingSnapshotManagerTest {
             commandRunner = { cmds.add(it) },
         )
 
-        assertEquals("1.0", Settings.Secure.getString(context.contentResolver, "back_gesture_inset_scale_left"))
-        assertNull(Settings.Secure.getString(context.contentResolver, "back_gesture_inset_scale_right"))
-        assertEquals("dns.google", Settings.Global.getString(context.contentResolver, "private_dns_specifier"))
-        assertEquals("hostname", Settings.Global.getString(context.contentResolver, "private_dns_mode"))
+        val batchCmd = cmds.single()
+        assertTrue(batchCmd.contains("settings put secure back_gesture_inset_scale_left 1.0"))
+        assertTrue(batchCmd.contains("settings delete secure back_gesture_inset_scale_right"))
+        assertTrue(batchCmd.contains("settings put global private_dns_specifier 'dns.google'"))
+        assertTrue(batchCmd.contains("settings put global private_dns_mode hostname"))
         assertEquals("1", Settings.System.getString(context.contentResolver, "screen_brightness_mode"))
 
         // Legacy keys removed, unrelated logd / display / suspended keys preserved
@@ -476,5 +480,59 @@ class SystemSettingSnapshotManagerTest {
         assertTrue(prefs.getBoolean("display_mode_locked", false))
         assertEquals(setOf("com.example.app"), prefs.getStringSet("suspended_apps_snapshot", emptySet()))
         assertTrue(cmds.single().contains("cmd power set-mode 1"))
+    }
+
+    @Test
+    fun managedSettingsRegistry_writeLocalOnApplyRestore_onlyTrueForScreenBrightnessMode() {
+        for (setting in ManagedSettingsRegistry.ALL) {
+            when (setting.namespace) {
+                SettingNamespace.SECURE,
+                SettingNamespace.GLOBAL -> assertFalse(
+                    "Expected writeLocalOnApplyRestore=false for ${setting.id} (${setting.namespace})",
+                    setting.writeLocalOnApplyRestore,
+                )
+                SettingNamespace.SYSTEM -> if (setting == ManagedSettingsRegistry.SCREEN_BRIGHTNESS_MODE) {
+                    assertTrue(
+                        "Expected writeLocalOnApplyRestore=true for SCREEN_BRIGHTNESS_MODE",
+                        setting.writeLocalOnApplyRestore,
+                    )
+                } else {
+                    assertFalse(
+                        "Expected writeLocalOnApplyRestore=false for ${setting.id}",
+                        setting.writeLocalOnApplyRestore,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun restoreAllLeaked_whenNoActiveSnapshots_doesNotInvokeCommandRunner() {
+        assertTrue(SystemSettingSnapshotManager.getActiveIds(context).isEmpty())
+        var invoked = false
+        SystemSettingSnapshotManager.restoreAllLeaked(
+            context = context,
+            commandRunner = { invoked = true },
+        )
+        assertFalse(invoked)
+    }
+
+    @Test
+    fun restore_withoutCommandRunnerAndWithoutShizuku_preservesShellPendingSnapshot() {
+        val setting = ManagedSettingsRegistry.WIFI_SCAN_ALWAYS_ENABLED
+        SystemSettingSnapshotManager.snapshotIfAbsent(context, listOf(setting))
+        assertTrue(SystemSettingSnapshotManager.isSnapshotted(context, setting.id))
+
+        SystemSettingSnapshotManager.restore(
+            context = context,
+            ids = setOf(setting.id),
+        )
+        // Give ShellUtils's single-thread executor a moment to run and fail without Shizuku
+        Thread.sleep(100L)
+
+        assertTrue(
+            "Snapshot for shell-only setting should remain pending when Shizuku command fails",
+            SystemSettingSnapshotManager.isSnapshotted(context, setting.id),
+        )
     }
 }

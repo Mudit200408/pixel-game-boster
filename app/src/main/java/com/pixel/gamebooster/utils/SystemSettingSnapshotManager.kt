@@ -55,7 +55,7 @@ object ManagedSettingsRegistry {
         namespace = SettingNamespace.SECURE,
         key = "columbus_enabled",
         targetValue = "0",
-        writeLocalOnApplyRestore = true,
+        writeLocalOnApplyRestore = false,
     )
 
     val BACK_SCALE_LEFT = ManagedSetting(
@@ -64,7 +64,7 @@ object ManagedSettingsRegistry {
         key = "back_gesture_inset_scale_left",
         targetValue = "-1",
         treatValuesAsUnset = setOf("-1"),
-        writeLocalOnApplyRestore = true,
+        writeLocalOnApplyRestore = false,
     )
 
     val BACK_SCALE_RIGHT = ManagedSetting(
@@ -73,7 +73,7 @@ object ManagedSettingsRegistry {
         key = "back_gesture_inset_scale_right",
         targetValue = "-1",
         treatValuesAsUnset = setOf("-1"),
-        writeLocalOnApplyRestore = true,
+        writeLocalOnApplyRestore = false,
     )
 
     val CACHED_APPS_FREEZER = ManagedSetting(
@@ -166,7 +166,7 @@ object ManagedSettingsRegistry {
         key = "private_dns_specifier",
         targetValue = null,
         treatValuesAsUnset = setOf(""),
-        writeLocalOnApplyRestore = true,
+        writeLocalOnApplyRestore = false,
         shellQuoteValue = true,
     )
 
@@ -175,7 +175,7 @@ object ManagedSettingsRegistry {
         namespace = SettingNamespace.GLOBAL,
         key = "private_dns_mode",
         targetValue = "off",
-        writeLocalOnApplyRestore = true,
+        writeLocalOnApplyRestore = false,
     )
 
     val LOW_POWER_TRIGGER_LEVEL = ManagedSetting(
@@ -394,8 +394,10 @@ object SystemSettingSnapshotManager {
         val snapshots = snapshotIfAbsent(context, settings, snapshotOverrides)
 
         val cr = context.contentResolver
+        val canWriteSystem = Settings.System.canWrite(context)
         for (setting in settings) {
             if (!setting.writeLocalOnApplyRestore) continue
+            if (setting.namespace == SettingNamespace.SYSTEM && !canWriteSystem) continue
             val target = overrides[setting.id] ?: setting.targetValue ?: continue
             setting.namespace.writeLocal(cr, setting.key, target)
         }
@@ -429,13 +431,16 @@ object SystemSettingSnapshotManager {
         }
 
         val cr = context.contentResolver
+        val canWriteSystem = Settings.System.canWrite(context)
         val restoreCmds = mutableListOf<String>()
         val locallyClearedIds = mutableSetOf<String>()
         val shellPendingIds = mutableSetOf<String>()
 
         for ((setting, stored) in toRestore) {
             val isUnset = stored == UNSET_SENTINEL || setting.treatValuesAsUnset.contains(stored)
-            val localOk = if (setting.writeLocalOnApplyRestore) {
+            val localOk = if (setting.writeLocalOnApplyRestore &&
+                (setting.namespace != SettingNamespace.SYSTEM || canWriteSystem)
+            ) {
                 setting.namespace.writeLocal(cr, setting.key, if (isUnset) null else stored)
             } else {
                 false
