@@ -77,7 +77,7 @@ class SystemSettingSnapshotManagerTest {
 
     @Test
     fun allRegistryKeys_snapshotApplyAndRestore_handlesUnsetAndExistingValues() {
-        assertEquals(23, ManagedSettingsRegistry.ALL.size)
+        assertEquals(24, ManagedSettingsRegistry.ALL.size)
         val cr = context.contentResolver
 
         // 1. UNSET -> settings delete for every key

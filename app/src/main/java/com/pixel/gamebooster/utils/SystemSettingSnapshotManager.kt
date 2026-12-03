@@ -146,6 +146,13 @@ object ManagedSettingsRegistry {
         targetValue = "0",
     )
 
+    val MOBILE_DATA_ALWAYS_ON = ManagedSetting(
+        id = "mobile_data_always_on",
+        namespace = SettingNamespace.GLOBAL,
+        key = "mobile_data_always_on",
+        targetValue = "0",
+    )
+
     val NEARBY_SCANNING_ENABLED = ManagedSetting(
         id = "nearby_scanning_enabled",
         namespace = SettingNamespace.GLOBAL,
@@ -252,6 +259,7 @@ object ManagedSettingsRegistry {
         ADAPTIVE_CONNECTIVITY_ENABLED,
         NETWORK_RECOMMENDATIONS_ENABLED,
         NETWORK_AVOID_BAD_WIFI,
+        MOBILE_DATA_ALWAYS_ON,
         NEARBY_SCANNING_ENABLED,
         PRIVATE_DNS_SPECIFIER,
         PRIVATE_DNS_MODE,

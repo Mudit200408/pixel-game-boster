@@ -62,6 +62,7 @@ object GameModeManager {
     private var wifiLowLatencyLock: WifiManager.WifiLock? = null
 
     private var batterySaverReceiver: BroadcastReceiver? = null
+    private var mobileDataNetworkCallback: android.net.ConnectivityManager.NetworkCallback? = null
     private var notifiedBattery20 = false
     private var notifiedBattery10 = false
     private var notifiedBattery5 = false
@@ -798,6 +799,34 @@ object GameModeManager {
                 }
             }
 
+            // 9f. Disable mobile_data_always_on while on Wi-Fi (opt-in, independent of stabilizeWifi)
+            if (profile.disableMobileDataAlwaysOn) {
+                registerMobileDataNetworkCallback(context)
+                if (isWifiConnected(context)) {
+                    try {
+                        SystemSettingSnapshotManager.apply(
+                            context = context,
+                            settings = listOf(ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON),
+                        )
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed to disable mobile_data_always_on", e)
+                    }
+                } else if (SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON.id)) {
+                    SystemSettingSnapshotManager.restore(
+                        context = context,
+                        ids = setOf(ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON.id),
+                    )
+                }
+            } else {
+                unregisterMobileDataNetworkCallback(context)
+                if (SystemSettingSnapshotManager.isSnapshotted(context, ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON.id)) {
+                    SystemSettingSnapshotManager.restore(
+                        context = context,
+                        ids = setOf(ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON.id),
+                    )
+                }
+            }
+
             // 10. Disable Private DNS (DoT) while gaming to avoid DNS query latency stalls
             if (profile.disablePrivateDns) {
                 try {
@@ -964,6 +993,74 @@ object GameModeManager {
             "${resetOldCmd}cmd game set --downscale $downscaleArg --mode $mode $qPkg && cmd game mode $modeName $qPkg"
         }
         ShellUtils.runCommand(context, gameCmd)
+    }
+
+    private fun registerMobileDataNetworkCallback(context: Context) {
+        if (mobileDataNetworkCallback != null) return
+        val appCtx = context.applicationContext
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(
+                network: android.net.Network,
+                networkCapabilities: android.net.NetworkCapabilities,
+            ) {
+                syncMobileDataAlwaysOnForTransport(appCtx, networkCapabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI))
+            }
+
+            override fun onLost(network: android.net.Network) {
+                syncMobileDataAlwaysOnForTransport(appCtx, isWifiConnected(appCtx))
+            }
+        }
+        try {
+            cm.registerDefaultNetworkCallback(callback)
+            mobileDataNetworkCallback = callback
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to register default network callback", e)
+        }
+    }
+
+    private fun unregisterMobileDataNetworkCallback(context: Context) {
+        val callback = mobileDataNetworkCallback ?: return
+        mobileDataNetworkCallback = null
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? android.net.ConnectivityManager ?: return
+        runCatching { cm.unregisterNetworkCallback(callback) }
+    }
+
+    private fun syncMobileDataAlwaysOnForTransport(context: Context, onWifi: Boolean) {
+        if (!isGameModeActive) return
+        val id = ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON.id
+        if (onWifi) {
+            if (!SystemSettingSnapshotManager.isSnapshotted(context, id)) {
+                runCatching {
+                    SystemSettingSnapshotManager.apply(
+                        context = context,
+                        settings = listOf(ManagedSettingsRegistry.MOBILE_DATA_ALWAYS_ON),
+                    )
+                }
+            }
+        } else if (SystemSettingSnapshotManager.isSnapshotted(context, id)) {
+            runCatching {
+                SystemSettingSnapshotManager.restore(
+                    context = context,
+                    ids = setOf(id),
+                )
+            }
+        }
+    }
+
+    private fun isWifiConnected(context: Context): Boolean {
+        return try {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE)
+                as? android.net.ConnectivityManager ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to check Wi-Fi transport state", e)
+            false
+        }
     }
 
     private fun isAppInForeground(context: Context, packageName: String): Boolean {
@@ -1168,6 +1265,7 @@ object GameModeManager {
                 runCatching { context.applicationContext.unregisterReceiver(it) }
             }
             batterySaverReceiver = null
+            unregisterMobileDataNetworkCallback(context)
             notifiedBattery20 = false
             notifiedBattery10 = false
             notifiedBattery5 = false

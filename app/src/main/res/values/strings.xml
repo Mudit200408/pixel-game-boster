@@ -165,6 +165,9 @@
     <string name="net_disable_nearby_scanning_title">Disable Nearby Scanning</string>
     <string name="net_disable_nearby_scanning_desc">Stops Nearby device scanning while gaming to reduce background radio and Play Services wakeups.</string>
     <string name="net_disable_nearby_scanning_cmd" translatable="false">settings put global nearby_scanning_enabled 0</string>
+    <string name="net_disable_mobile_data_always_on_title">Disable Mobile Data Standby on Wi-Fi</string>
+    <string name="net_disable_mobile_data_always_on_desc">Stops keeping cellular data warm while on Wi-Fi to cut modem wakeups. Fallback to 5G/LTE takes 1–3s longer if Wi-Fi drops.</string>
+    <string name="net_disable_mobile_data_always_on_cmd" translatable="false">settings put global mobile_data_always_on 0</string>
     <string name="net_restrict_bg_network_title">Restrict Background Data (Data Saver)</string>
     <string name="net_restrict_bg_network_desc">Turns on Data Saver while whitelisting the game to block background traffic.</string>
     <string name="net_restrict_bg_network_cmd" translatable="false">cmd netpolicy set restrict-background true</string>

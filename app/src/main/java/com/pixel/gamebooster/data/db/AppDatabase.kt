@@ -127,6 +127,7 @@ abstract class AppDatabase : RoomDatabase() {
         val MIGRATION_9_10 = object : Migration(9, 10) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE game_profiles ADD COLUMN cancelBgDexopt INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE game_profiles ADD COLUMN disableMobileDataAlwaysOn INTEGER NOT NULL DEFAULT 0")
             }
         }
 

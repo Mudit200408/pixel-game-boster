@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Radar
+import androidx.compose.material.icons.rounded.SignalCellularOff
 import androidx.compose.material.icons.rounded.SyncDisabled
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTetheringOff
@@ -63,6 +64,7 @@ fun NetworkSyncScreen(
     val globalRestrictBgNetwork by repo.isRestrictBgNetwork.collectAsState()
     val globalDisablePrivateDns by repo.isDisablePrivateDns.collectAsState()
     val globalDisableNearbyScanning by repo.isDisableNearbyScanning.collectAsState()
+    val globalDisableMobileDataAlwaysOn by repo.isDisableMobileDataAlwaysOn.collectAsState()
     val globalPauseSync by repo.isPauseAutoSync.collectAsState()
     val globalPauseAirSync by repo.isPauseAirSync.collectAsState()
     val globalBlockBatterySaver by repo.isBlockBatterySaver.collectAsState()
@@ -74,6 +76,7 @@ fun NetworkSyncScreen(
     val restrictBgNetwork = currentProfile?.restrictBackgroundNetwork ?: globalRestrictBgNetwork
     val disablePrivateDns = currentProfile?.disablePrivateDns ?: globalDisablePrivateDns
     val disableNearbyScanning = currentProfile?.disableNearbyScanning ?: globalDisableNearbyScanning
+    val disableMobileDataAlwaysOn = currentProfile?.disableMobileDataAlwaysOn ?: globalDisableMobileDataAlwaysOn
     val pauseSync = currentProfile?.pauseAutoSync ?: globalPauseSync
     val pauseAirSync = currentProfile?.pauseAirSync ?: globalPauseAirSync
     val blockBatterySaver = currentProfile?.blockBatterySaver ?: globalBlockBatterySaver
@@ -124,6 +127,7 @@ fun NetworkSyncScreen(
                         restrictBgNetwork = restrictBgNetwork,
                         disablePrivateDns = disablePrivateDns,
                         disableNearbyScanning = disableNearbyScanning,
+                        disableMobileDataAlwaysOn = disableMobileDataAlwaysOn,
                         onLowLatencyChange = {
                             if (isScoped) updateScoped { p -> p.copy(wifiLowLatency = it) }
                             else repo.setWifiLowLatency(it)
@@ -151,6 +155,10 @@ fun NetworkSyncScreen(
                         onDisableNearbyScanningChange = {
                             if (isScoped) updateScoped { p -> p.copy(disableNearbyScanning = it) }
                             else repo.setDisableNearbyScanning(it)
+                        },
+                        onDisableMobileDataAlwaysOnChange = {
+                            if (isScoped) updateScoped { p -> p.copy(disableMobileDataAlwaysOn = it) }
+                            else repo.setDisableMobileDataAlwaysOn(it)
                         },
                     )
                 }
@@ -191,6 +199,7 @@ fun NetworkSyncScreen(
                 restrictBgNetwork = restrictBgNetwork,
                 disablePrivateDns = disablePrivateDns,
                 disableNearbyScanning = disableNearbyScanning,
+                disableMobileDataAlwaysOn = disableMobileDataAlwaysOn,
                 onLowLatencyChange = {
                     if (isScoped) updateScoped { p -> p.copy(wifiLowLatency = it) }
                     else repo.setWifiLowLatency(it)
@@ -218,6 +227,10 @@ fun NetworkSyncScreen(
                 onDisableNearbyScanningChange = {
                     if (isScoped) updateScoped { p -> p.copy(disableNearbyScanning = it) }
                     else repo.setDisableNearbyScanning(it)
+                },
+                onDisableMobileDataAlwaysOnChange = {
+                    if (isScoped) updateScoped { p -> p.copy(disableMobileDataAlwaysOn = it) }
+                    else repo.setDisableMobileDataAlwaysOn(it)
                 },
             )
 
@@ -253,6 +266,7 @@ private fun NetworkWifiLatencySection(
     restrictBgNetwork: Boolean,
     disablePrivateDns: Boolean,
     disableNearbyScanning: Boolean,
+    disableMobileDataAlwaysOn: Boolean,
     onLowLatencyChange: (Boolean) -> Unit,
     onSuppressScansChange: (Boolean) -> Unit,
     onLockSufficiencyChange: (Boolean) -> Unit,
@@ -260,6 +274,7 @@ private fun NetworkWifiLatencySection(
     onRestrictBgNetworkChange: (Boolean) -> Unit,
     onDisablePrivateDnsChange: (Boolean) -> Unit,
     onDisableNearbyScanningChange: (Boolean) -> Unit,
+    onDisableMobileDataAlwaysOnChange: (Boolean) -> Unit,
 ) {
     Text(
         text = stringResource(R.string.net_section_wifi_latency),
@@ -277,7 +292,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lowLatency,
             onCheckedChange = onLowLatencyChange,
             index = 0,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_suppress_scans_title),
@@ -287,7 +302,7 @@ private fun NetworkWifiLatencySection(
             isChecked = suppressScans,
             onCheckedChange = onSuppressScansChange,
             index = 1,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_lock_sufficiency_title),
@@ -297,7 +312,7 @@ private fun NetworkWifiLatencySection(
             isChecked = lockSufficiency,
             onCheckedChange = onLockSufficiencyChange,
             index = 2,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_prevent_arp_title),
@@ -307,7 +322,7 @@ private fun NetworkWifiLatencySection(
             isChecked = preventArp,
             onCheckedChange = onPreventArpChange,
             index = 3,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_restrict_bg_network_title),
@@ -317,7 +332,7 @@ private fun NetworkWifiLatencySection(
             isChecked = restrictBgNetwork,
             onCheckedChange = onRestrictBgNetworkChange,
             index = 4,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_disable_private_dns_title),
@@ -327,7 +342,7 @@ private fun NetworkWifiLatencySection(
             isChecked = disablePrivateDns,
             onCheckedChange = onDisablePrivateDnsChange,
             index = 5,
-            count = 7,
+            count = 8,
         )
         IconToggleItem(
             title = stringResource(R.string.net_disable_nearby_scanning_title),
@@ -337,7 +352,17 @@ private fun NetworkWifiLatencySection(
             isChecked = disableNearbyScanning,
             onCheckedChange = onDisableNearbyScanningChange,
             index = 6,
-            count = 7,
+            count = 8,
+        )
+        IconToggleItem(
+            title = stringResource(R.string.net_disable_mobile_data_always_on_title),
+            subtitle = stringResource(R.string.net_disable_mobile_data_always_on_desc),
+            command = stringResource(R.string.net_disable_mobile_data_always_on_cmd),
+            icon = Icons.Rounded.SignalCellularOff,
+            isChecked = disableMobileDataAlwaysOn,
+            onCheckedChange = onDisableMobileDataAlwaysOnChange,
+            index = 7,
+            count = 8,
         )
     }
 }
