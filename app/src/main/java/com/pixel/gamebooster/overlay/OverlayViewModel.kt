@@ -736,6 +736,7 @@ class OverlayViewModel(
                 apps = profile.suspendedApps,
                 services = repository.suspendedServices.value,
                 suspended = target,
+                restrictBackgroundApps = profile.restrictBackgroundApps,
             )
         }
     }

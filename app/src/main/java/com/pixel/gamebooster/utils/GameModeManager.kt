@@ -1658,28 +1658,75 @@ object GameModeManager {
         }
     }
 
+    private fun filterAlreadyDisabledServices(context: Context, services: Set<String>): Set<String> {
+        if (services.isEmpty()) return emptySet()
+        val alreadyDisabledOutput = ShellUtils.runCommandWithOutput(context, "pm list packages -d")
+        val alreadyDisabledPkgs = alreadyDisabledOutput
+            ?.lineSequence()
+            ?.mapNotNull { it.trim().removePrefix("package:").takeIf { p -> p.isNotEmpty() } }
+            ?.toSet()
+            ?: emptySet()
+        return services.filterTo(mutableSetOf()) { key ->
+            !alreadyDisabledPkgs.contains(key) &&
+                !(key == "com.google.android.apps.turbo" && alreadyDisabledPkgs.contains("com.google.android.turboadapter"))
+        }
+    }
+
+    private fun prepareAppSuspension(
+        context: Context,
+        gamePackage: String,
+        apps: Set<String>,
+        services: Set<String>,
+        restrictBackgroundApps: Boolean,
+    ): List<String> {
+        val appsToSuspend = apps.filterTo(mutableSetOf()) { it != gamePackage }
+        activeGameSuspendedApps = appsToSuspend
+
+        val appsToRestrictBg = if (restrictBackgroundApps) appsToSuspend else emptySet()
+        activeGameRestrictedBgApps = appsToRestrictBg
+
+        val servicesToSuspend = filterAlreadyDisabledServices(context, services)
+        persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend, appsToRestrictBg)
+
+        val cmds = mutableListOf<String>()
+        appsToSuspend.forEach { pkg ->
+            val q = shellQuote(pkg)
+            cmds.add("cmd package suspend --user 0 $q")
+            cmds.add("am force-stop $q")
+        }
+        if (appsToRestrictBg.isNotEmpty()) {
+            appsToRestrictBg.forEach { pkg ->
+                cmds.add("cmd appops set ${shellQuote(pkg)} RUN_ANY_IN_BACKGROUND ignore")
+            }
+            cmds.addAll(snapshotAndRestrictStandbyBuckets(context, appsToRestrictBg))
+            Log.d(TAG, "Restricted background execution & standby buckets for ${appsToRestrictBg.size} apps")
+        }
+        cmds.addAll(buildSystemServiceCommands(servicesToSuspend, suspend = true))
+        return cmds
+    }
+
     fun setAppSuspensionLive(
         context: Context,
         gamePackage: String,
         apps: Set<String>,
         services: Set<String>,
         suspended: Boolean,
+        restrictBackgroundApps: Boolean = false,
     ) {
         val safeApps = apps.filterTo(mutableSetOf()) { it != gamePackage }
-        val cmds = mutableListOf<String>()
         if (suspended) {
-            activeGameSuspendedApps = safeApps
-            safeApps.forEach { pkg ->
-                val q = shellQuote(pkg)
-                cmds.add("cmd package suspend --user 0 $q")
-                cmds.add("am force-stop $q")
-            }
-            cmds.addAll(buildSystemServiceCommands(services, suspend = true))
-            persistSuspendedPackagesSnapshot(context, safeApps, services, activeGameRestrictedBgApps)
+            val cmds = prepareAppSuspension(
+                context = context,
+                gamePackage = gamePackage,
+                apps = safeApps,
+                services = services,
+                restrictBackgroundApps = restrictBackgroundApps,
+            )
             if (cmds.isNotEmpty()) {
                 ShellUtils.runCommand(context, cmds.joinToString("; "))
             }
         } else {
+            val cmds = mutableListOf<String>()
             val prefs = getPrefs(context)
             val toUnsuspend = activeGameSuspendedApps.ifEmpty {
                 prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet().orEmpty().ifEmpty { safeApps }
