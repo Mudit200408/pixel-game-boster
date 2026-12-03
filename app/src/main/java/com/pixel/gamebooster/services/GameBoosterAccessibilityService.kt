@@ -28,6 +28,7 @@ class GameBoosterAccessibilityService : AccessibilityService() {
         instance = this
         settingsRepository = SettingsRepository.getInstance(this)
         GameModeManager.init(this)
+        PermissionHelper.ensureShizukuRecoveryListener(applicationContext)
         if (settingsRepository.isBoosterEnabled.value &&
             PermissionHelper.hasUsageStatsPermission(this) &&
             settingsRepository.hasCompletedOnboarding.value

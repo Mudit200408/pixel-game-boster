@@ -20,6 +20,7 @@ import com.pixel.gamebooster.data.repository.SettingsRepository
 import com.pixel.gamebooster.utils.GameDetectionUtils
 import com.pixel.gamebooster.utils.GameModeManager
 import com.pixel.gamebooster.utils.PackageFilterUtils
+import com.pixel.gamebooster.utils.PermissionHelper
 
 class AppDetectionService : Service() {
     private lateinit var settingsRepository: SettingsRepository
@@ -64,6 +65,7 @@ class AppDetectionService : Service() {
         handler = Handler(handlerThread.looper)
         settingsRepository = SettingsRepository.getInstance(this)
         GameModeManager.init(this)
+        PermissionHelper.ensureShizukuRecoveryListener(applicationContext)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
         if (settingsRepository.isSessionDiagnosticsEnabled.value) {

@@ -1,15 +1,39 @@
 package com.pixel.gamebooster
 
 import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.pixel.gamebooster.ui.navigation.AppScreen
 import com.pixel.gamebooster.ui.navigation.NavDestination
 import com.pixel.gamebooster.utils.PermissionHelper
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class PermissionHelperTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        PermissionHelper.resetShizukuRecoveryListenerForTest()
+    }
+
+    @After
+    fun tearDown() {
+        PermissionHelper.resetShizukuRecoveryListenerForTest()
+    }
 
     @Test
     fun verifyShizukuConstants() {
@@ -46,5 +70,82 @@ class PermissionHelperTest {
         assertEquals("Display", NavDestination.PERFORMANCE.label)
         assertEquals("Suspension", NavDestination.FREEZER.label)
         assertEquals("Network", NavDestination.NETWORK.label)
+    }
+
+    @Test
+    fun ensureShizukuRecoveryListener_isIdempotent() {
+        assertNotNull(
+            PermissionHelper::class.java.getMethod("ensureShizukuRecoveryListener", Context::class.java),
+        )
+        assertFalse(PermissionHelper.recoveryListenerRegistered.get())
+
+        PermissionHelper.ensureShizukuRecoveryListener(context)
+        assertTrue(PermissionHelper.recoveryListenerRegistered.get())
+
+        // Subsequent calls remain a safe no-op
+        PermissionHelper.ensureShizukuRecoveryListener(context)
+        PermissionHelper.ensureShizukuRecoveryListener(context)
+        assertTrue(PermissionHelper.recoveryListenerRegistered.get())
+    }
+
+    @Test
+    fun handleShizukuRecovery_withoutPermission_skipsDndAndGameModeInit() {
+        var dndCalled = false
+        var initCalled = false
+
+        PermissionHelper.handleShizukuRecovery(
+            appContext = context,
+            hasPermission = { false },
+            onEnsureDnd = { dndCalled = true },
+            isGameModeActive = { false },
+            onInitGameMode = { initCalled = true },
+        )
+
+        assertFalse(dndCalled)
+        assertFalse(initCalled)
+    }
+
+    @Test
+    fun handleShizukuRecovery_withPermissionAndGameModeActive_runsDndOnly() {
+        var dndCalled = false
+        var initCalled = false
+
+        PermissionHelper.handleShizukuRecovery(
+            appContext = context,
+            hasPermission = { true },
+            onEnsureDnd = { dndCalled = true },
+            isGameModeActive = { true },
+            onInitGameMode = { initCalled = true },
+        )
+
+        assertTrue(dndCalled)
+        assertFalse(initCalled)
+    }
+
+    @Test
+    fun handleShizukuRecovery_withPermissionAndGameModeInactive_runsDndAndInitOnIoDispatcher() {
+        var dndCalled = false
+        val initLatch = CountDownLatch(1)
+        var initThreadName: String? = null
+        val callerThreadName = Thread.currentThread().name
+
+        PermissionHelper.handleShizukuRecovery(
+            appContext = context,
+            hasPermission = { true },
+            onEnsureDnd = { dndCalled = true },
+            isGameModeActive = { false },
+            onInitGameMode = {
+                initThreadName = Thread.currentThread().name
+                initLatch.countDown()
+            },
+        )
+
+        assertTrue(dndCalled)
+        assertTrue("Expected GameModeManager init to run asynchronously", initLatch.await(3, TimeUnit.SECONDS))
+        assertNotNull(initThreadName)
+        assertFalse(
+            "Expected background IO dispatcher thread instead of $callerThreadName",
+            initThreadName == callerThreadName,
+        )
     }
 }

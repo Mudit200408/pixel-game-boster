@@ -13,19 +13,79 @@ import android.os.Process
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.core.content.ContextCompat
+import com.pixel.gamebooster.interruption.DNDManager
 import com.pixel.gamebooster.services.GameBoosterAccessibilityService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
+import java.util.concurrent.atomic.AtomicBoolean
 
 object PermissionHelper {
     const val SHIZUKU_REQUEST_CODE = 1001
     const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     const val SHIZUKU_URL = "https://shizuku.rikka.app"
 
+    internal val recoveryListenerRegistered = AtomicBoolean(false)
+    private var recoveryBinderListener: Shizuku.OnBinderReceivedListener? = null
+    private var recoveryPermissionListener: Shizuku.OnRequestPermissionResultListener? = null
+    private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     data class ShizukuListenerHandle(
         val binderReceived: Shizuku.OnBinderReceivedListener,
         val binderDead: Shizuku.OnBinderDeadListener,
         val permissionResult: Shizuku.OnRequestPermissionResultListener,
     )
+
+    fun ensureShizukuRecoveryListener(context: Context) {
+        if (!recoveryListenerRegistered.compareAndSet(false, true)) return
+        val appContext = context.applicationContext ?: context
+        val registered = runCatching {
+            val binderReceived = Shizuku.OnBinderReceivedListener {
+                handleShizukuRecovery(appContext)
+            }
+            val permissionResult = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    handleShizukuRecovery(appContext)
+                }
+            }
+            Shizuku.addBinderReceivedListener(binderReceived)
+            Shizuku.addRequestPermissionResultListener(permissionResult)
+            recoveryBinderListener = binderReceived
+            recoveryPermissionListener = permissionResult
+        }.isSuccess
+        if (!registered) {
+            recoveryListenerRegistered.set(false)
+        }
+    }
+
+    internal fun handleShizukuRecovery(
+        appContext: Context,
+        hasPermission: () -> Boolean = { ShellUtils.hasShizukuPermission() },
+        onEnsureDnd: (Context) -> Unit = { DNDManager.ensureDndAccessAndRegisterRule(it) },
+        isGameModeActive: () -> Boolean = { GameModeManager.isGameModeActive },
+        onInitGameMode: (Context) -> Unit = { GameModeManager.init(it) },
+        runInBackground: (suspend () -> Unit) -> Unit = { block -> recoveryScope.launch { block() } },
+    ) {
+        if (!hasPermission()) return
+        onEnsureDnd(appContext)
+        if (!isGameModeActive()) {
+            runInBackground {
+                onInitGameMode(appContext)
+            }
+        }
+    }
+
+    internal fun resetShizukuRecoveryListenerForTest() {
+        recoveryListenerRegistered.set(false)
+        runCatching {
+            recoveryBinderListener?.let { Shizuku.removeBinderReceivedListener(it) }
+            recoveryPermissionListener?.let { Shizuku.removeRequestPermissionResultListener(it) }
+        }
+        recoveryBinderListener = null
+        recoveryPermissionListener = null
+    }
 
     fun initShizuku(onStateChanged: () -> Unit) {
         registerShizukuListeners(onStateChanged)

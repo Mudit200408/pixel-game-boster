@@ -37,9 +37,7 @@ class MainActivity : ComponentActivity() {
             val isSessionDiagnosticsEnabled by repo.isSessionDiagnosticsEnabled.collectAsState()
 
             LaunchedEffect(Unit) {
-                PermissionHelper.initShizuku {
-                    DNDManager.ensureDndAccessAndRegisterRule(applicationContext)
-                }
+                PermissionHelper.ensureShizukuRecoveryListener(applicationContext)
                 GameModeManager.init(applicationContext)
                 DNDManager.ensureDndAccessAndRegisterRule(applicationContext)
             }
