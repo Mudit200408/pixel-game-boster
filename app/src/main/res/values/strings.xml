@@ -1,6 +1,7 @@
 <resources>
     <!-- Core Application -->
     <string name="app_name">Pixel Game Booster</string>
+    <string name="launcher_app_name">Game Booster</string>
     <string name="game_booster_master_title">Pixel Game Booster</string>
     <string name="game_booster_master_desc">Automatically boosts your phone when you launch a game</string>
     <string name="accessibility_service_desc">Detects when you open a game</string>
