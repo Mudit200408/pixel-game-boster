@@ -128,10 +128,15 @@
     <string name="freezer_empty_title">No Applications Suspended</string>
     <string name="freezer_empty_desc">Pick apps below to pause them while you play.</string>
     <string name="freezer_cd_unfreeze">Unfreeze %1$s</string>
+    <string name="freezer_mode_force_stop_suspend">Suspend</string>
+    <string name="freezer_mode_appops">AppOps</string>
+    <string name="freezer_mode_suspend_desc">Force-stops and suspends the app to clear RAM and prevent relaunch while gaming.</string>
+    <string name="freezer_mode_appops_desc">Restricts background jobs and syncs via AppOps without force-stopping (best for system or heavy sync apps).</string>
+    <string name="freezer_cd_expand_mode">Toggle freeze mode options for %1$s</string>
     <string name="freezer_section_process_management">Process Management</string>
     <string name="freezer_user_apps_title">User App Freezer</string>
     <string name="freezer_user_apps_desc">Pick apps to pause while gaming (%1$d selected)</string>
-    <string name="freezer_user_apps_cmd" translatable="false">cmd package suspend --user 0 &lt;package&gt;</string>
+    <string name="freezer_user_apps_cmd" translatable="false">am force-stop / cmd package suspend / cmd appops</string>
     <string name="freezer_google_services_title">Google Background Services</string>
     <string name="freezer_google_services_desc">Pauses background Google services while gaming (%1$d active)</string>
     <string name="freezer_google_services_cmd" translatable="false">pm disable-user --user 0 / cmd package suspend</string>

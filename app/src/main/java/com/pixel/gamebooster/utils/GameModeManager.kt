@@ -704,13 +704,13 @@ object GameModeManager {
                 )
             }
 
-            // 6. Freeze user-selected background apps, restrict background execution, and freeze system services
+            // 6. Freeze user-selected background apps (Force Stop + Suspend or AppOps) and freeze system services
             val suspendCmds = prepareAppSuspension(
                 context = context,
                 gamePackage = packageName,
                 apps = profile.suspendedApps,
+                appOpsApps = profile.appOpsApps,
                 services = repo.suspendedServices.value,
-                restrictBackgroundApps = profile.restrictBackgroundApps,
             )
             if (suspendCmds.isNotEmpty()) {
                 ShellUtils.execute(suspendCmds.joinToString("; "))
@@ -1771,20 +1771,20 @@ object GameModeManager {
         context: Context,
         gamePackage: String,
         apps: Set<String>,
+        appOpsApps: Set<String>,
         services: Set<String>,
-        restrictBackgroundApps: Boolean,
     ): List<String> {
-        val appsToSuspend = apps.filterTo(mutableSetOf()) { it != gamePackage }
-        activeGameSuspendedApps = appsToSuspend
-
-        val appsToRestrictBg = if (restrictBackgroundApps) appsToSuspend else emptySet()
+        val safeApps = apps.filterTo(mutableSetOf()) { it != gamePackage }
+        val appsToForceStopSuspend = safeApps.filterTo(mutableSetOf()) { it !in appOpsApps }
+        val appsToRestrictBg = safeApps.filterTo(mutableSetOf()) { it in appOpsApps }
+        activeGameSuspendedApps = appsToForceStopSuspend
         activeGameRestrictedBgApps = appsToRestrictBg
 
         val servicesToSuspend = filterAlreadyDisabledServices(context, services)
-        persistSuspendedPackagesSnapshot(context, appsToSuspend, servicesToSuspend, appsToRestrictBg)
+        persistSuspendedPackagesSnapshot(context, appsToForceStopSuspend, servicesToSuspend, appsToRestrictBg)
 
         val cmds = mutableListOf<String>()
-        appsToSuspend.forEach { pkg ->
+        appsToForceStopSuspend.forEach { pkg ->
             val q = shellQuote(pkg)
             cmds.add("cmd package suspend --user 0 $q")
             cmds.add("am force-stop $q")
@@ -1806,7 +1806,7 @@ object GameModeManager {
         apps: Set<String>,
         services: Set<String>,
         suspended: Boolean,
-        restrictBackgroundApps: Boolean = false,
+        appOpsApps: Set<String> = emptySet(),
     ) {
         val safeApps = apps.filterTo(mutableSetOf()) { it != gamePackage }
         if (suspended) {
@@ -1814,8 +1814,8 @@ object GameModeManager {
                 context = context,
                 gamePackage = gamePackage,
                 apps = safeApps,
+                appOpsApps = appOpsApps,
                 services = services,
-                restrictBackgroundApps = restrictBackgroundApps,
             )
             if (cmds.isNotEmpty()) {
                 ShellUtils.runCommand(context, cmds.joinToString("; "))

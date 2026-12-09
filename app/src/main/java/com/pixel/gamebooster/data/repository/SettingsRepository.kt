@@ -81,6 +81,7 @@ class SettingsRepository(
 
         const val KEY_GAMES = "game_packages"
         const val KEY_SUSPENDED_APPS = "suspended_user_packages"
+        const val KEY_APPOPS_APPS = "appops_user_packages"
         const val KEY_RESTRICT_BACKGROUND_APPS = "restrict_background_apps"
         const val KEY_SUSPENDED_SERVICES = "suspended_system_services"
         const val KEY_SESSION_DIAGNOSTICS_ENABLED = "session_diagnostics_enabled"
@@ -166,6 +167,7 @@ class SettingsRepository(
 
     val gameApps = MutableStateFlow(prefs.getStringSet(KEY_GAMES, emptySet())?.toSet() ?: emptySet())
     val suspendedApps = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet() ?: emptySet())
+    val appOpsApps = MutableStateFlow(prefs.getStringSet(KEY_APPOPS_APPS, emptySet())?.toSet() ?: emptySet())
     val isRestrictBackgroundApps = MutableStateFlow(prefs.getBoolean(KEY_RESTRICT_BACKGROUND_APPS, false))
     val suspendedServices = MutableStateFlow(prefs.getStringSet(KEY_SUSPENDED_SERVICES, DEFAULT_SERVICES)?.toSet() ?: DEFAULT_SERVICES)
     val isSessionDiagnosticsEnabled = MutableStateFlow(prefs.getBoolean(KEY_SESSION_DIAGNOSTICS_ENABLED, false))
@@ -233,6 +235,7 @@ class SettingsRepository(
                 prefs.getInt(KEY_OVERLAY_DOUBLE_TAP_DELAY_MS, DEFAULT_DOUBLE_TAP_DELAY_MS).coerceIn(100, 500)
             KEY_GAMES -> gameApps.value = prefs.getStringSet(KEY_GAMES, emptySet())?.toSet() ?: emptySet()
             KEY_SUSPENDED_APPS -> suspendedApps.value = prefs.getStringSet(KEY_SUSPENDED_APPS, emptySet())?.toSet() ?: emptySet()
+            KEY_APPOPS_APPS -> appOpsApps.value = prefs.getStringSet(KEY_APPOPS_APPS, emptySet())?.toSet() ?: emptySet()
             KEY_SUSPENDED_SERVICES -> suspendedServices.value = prefs.getStringSet(KEY_SUSPENDED_SERVICES, DEFAULT_SERVICES)?.toSet() ?: DEFAULT_SERVICES
             KEY_SESSION_DIAGNOSTICS_ENABLED -> isSessionDiagnosticsEnabled.value =
                 prefs.getBoolean(KEY_SESSION_DIAGNOSTICS_ENABLED, false)
@@ -448,6 +451,21 @@ class SettingsRepository(
     fun setSuspendedApps(apps: Set<String>) {
         prefs.edit().putStringSet(KEY_SUSPENDED_APPS, apps).apply()
         suspendedApps.value = apps
+        val prunedAppOps = appOpsApps.value.intersect(apps)
+        if (prunedAppOps != appOpsApps.value) {
+            setAppOpsApps(prunedAppOps)
+        }
+    }
+
+    fun setAppOpsApps(apps: Set<String>) {
+        prefs.edit().putStringSet(KEY_APPOPS_APPS, apps).apply()
+        appOpsApps.value = apps
+    }
+
+    fun setAppFreezeMode(pkg: String, useAppOps: Boolean) {
+        val current = appOpsApps.value
+        val updated = if (useAppOps) current + pkg else current - pkg
+        setAppOpsApps(updated)
     }
 
     fun toggleSuspendedApp(pkg: String) {
@@ -597,6 +615,7 @@ class SettingsRepository(
             interruptionMode = 1,
             callHandlingMode = 0,
             suspendedApps = suspendedApps.value,
+            appOpsApps = appOpsApps.value,
             restrictBackgroundApps = isRestrictBackgroundApps.value,
             lastPlayedTimestamp = 0L,
         )
@@ -644,6 +663,7 @@ class SettingsRepository(
                 downscaleFactor,
                 interventionMode,
                 suspendedApps,
+                appOpsApps,
                 isRestrictBackgroundApps,
             )
         ) { Unit }
