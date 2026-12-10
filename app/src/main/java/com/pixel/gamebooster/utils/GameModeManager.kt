@@ -57,7 +57,7 @@ object GameModeManager {
     private var didEnableFixedPerformanceMode = false
     private var didLockWifiNetworkSelection = false
     private var didDisableIpReachDisconnect = false
-    private var didDisablePrivateDns = false
+    private var didDisableAirSync = false
 
     private var activeGameSuspendedApps: Set<String> = emptySet()
     private var activeGameRestrictedBgApps: Set<String> = emptySet()
@@ -145,6 +145,10 @@ object GameModeManager {
             }
         }
     }
+
+    private const val AIRSYNC_PACKAGE = "com.sameerasw.airsync"
+    private const val AIRSYNC_ACTION_PAUSE = "com.sameerasw.airsync.action.PAUSE_SYNC"
+    private const val AIRSYNC_ACTION_RESUME = "com.sameerasw.airsync.action.RESUME_SYNC"
 
     private const val PREFS_NAME = SystemSettingSnapshotManager.PREFS_NAME
     private const val KEY_DISPLAY_MODE_LOCKED = "display_mode_locked"
@@ -378,6 +382,13 @@ object GameModeManager {
         prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
     }
 
+    fun recoverLeakedAirSync(context: Context) {
+        if (isGameModeActive) return
+        val prefs = getPrefs(context)
+        if (!prefs.getBoolean(KEY_AIRSYNC_PAUSED, false)) return
+        resumeAirSync(context)
+    }
+
     fun recoverLeakedNetPolicy(context: Context) {
         if (isGameModeActive) return
         val prefs = getPrefs(context)
@@ -551,6 +562,7 @@ object GameModeManager {
         recoverLeakedGameIntervention(context)
         recoverLeakedWifiCli(context)
         recoverLeakedAutoSync(context)
+        recoverLeakedAirSync(context)
         recoverLeakedNetPolicy(context)
         recoverLeakedFixedPerformanceMode(context)
         recoverLeakedSuspendedPackages(context)
@@ -951,6 +963,11 @@ object GameModeManager {
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed auto-sync pause", e)
                 }
+            }
+
+            // 12b. Pause AirSync background sync & WebDAV transfers
+            if (profile.pauseAirSync) {
+                pauseAirSync(context)
             }
 
             awaitPendingShellQueue(context)
@@ -1363,6 +1380,9 @@ object GameModeManager {
                 prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
             }
 
+            // 10b. Resume AirSync
+            resumeAirSync(context)
+
             awaitPendingShellQueue(context)
             }
             if (!isGameModeActive) {
@@ -1498,6 +1518,38 @@ object GameModeManager {
         scope.launch {
             restorePrivateDns(context)
         }
+
+        resumeAirSync(context)
+    }
+
+    private fun pauseAirSync(context: Context) {
+        runCatching {
+            val pauseIntent = Intent(AIRSYNC_ACTION_PAUSE).apply {
+                setPackage(AIRSYNC_PACKAGE)
+            }
+            context.sendBroadcast(pauseIntent)
+            didDisableAirSync = true
+            getPrefs(context).edit().putBoolean(KEY_AIRSYNC_PAUSED, true).apply()
+            Log.d(TAG, "Sent AirSync pause broadcast")
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to pause AirSync", e)
+        }
+    }
+
+    private fun resumeAirSync(context: Context) {
+        val prefs = getPrefs(context)
+        if (!didDisableAirSync && !prefs.getBoolean(KEY_AIRSYNC_PAUSED, false)) return
+        runCatching {
+            val resumeIntent = Intent(AIRSYNC_ACTION_RESUME).apply {
+                setPackage(AIRSYNC_PACKAGE)
+            }
+            context.sendBroadcast(resumeIntent)
+            Log.d(TAG, "Sent AirSync resume broadcast")
+        }.onFailure { e ->
+            Log.e(TAG, "Failed to resume AirSync", e)
+        }
+        didDisableAirSync = false
+        prefs.edit().remove(KEY_AIRSYNC_PAUSED).apply()
     }
 
     // --- Live Mid-Game Overlay Tile Helpers ---
@@ -1696,6 +1748,15 @@ object GameModeManager {
                 snapshottedAutoSync = null
                 prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
             }
+        }
+    }
+
+    fun setPauseAirSyncLive(context: Context, enabled: Boolean) {
+        if (enabled) {
+            pauseAirSync(context)
+        } else {
+            didDisableAirSync = true
+            resumeAirSync(context)
         }
     }
 

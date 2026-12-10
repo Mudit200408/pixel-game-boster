@@ -32,6 +32,7 @@ data class GameProfileEntity(
     val disableNearbyScanning: Boolean = false,
     val blockBatterySaver: Boolean = true,
     val pauseAutoSync: Boolean = true,
+    val pauseAirSync: Boolean = true,
     val disablePrivateDns: Boolean = true,
     val interruptionMode: Int = 1,
     val callHandlingMode: Int = 0,

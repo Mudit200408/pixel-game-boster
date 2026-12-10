@@ -58,6 +58,7 @@ class SettingsRepository(
         const val KEY_DISABLE_NEARBY_SCANNING = "disable_nearby_scanning"
         const val KEY_BLOCK_BATTERY_SAVER = "block_battery_saver"
         const val KEY_PAUSE_AUTO_SYNC = "pause_auto_sync"
+        const val KEY_PAUSE_AIRSYNC = "pause_airsync"
         const val KEY_DISABLE_PRIVATE_DNS = "disable_private_dns"
         const val KEY_THEME_MODE = "theme_mode" // 0=System, 1=Light, 2=Dark
         const val KEY_PITCH_BLACK = "pitch_black"
@@ -139,6 +140,7 @@ class SettingsRepository(
     val isDisableNearbyScanning = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false))
     val isBlockBatterySaver = MutableStateFlow(prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true))
     val isPauseAutoSync = MutableStateFlow(prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true))
+    val isPauseAirSync = MutableStateFlow(prefs.getBoolean(KEY_PAUSE_AIRSYNC, true))
     val isDisablePrivateDns = MutableStateFlow(prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true))
     val themeMode = MutableStateFlow(prefs.getInt(KEY_THEME_MODE, 0))
     val isPitchBlack = MutableStateFlow(prefs.getBoolean(KEY_PITCH_BLACK, false))
@@ -206,6 +208,7 @@ class SettingsRepository(
             KEY_DISABLE_NEARBY_SCANNING -> isDisableNearbyScanning.value = prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false)
             KEY_BLOCK_BATTERY_SAVER -> isBlockBatterySaver.value = prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true)
             KEY_PAUSE_AUTO_SYNC -> isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
+            KEY_PAUSE_AIRSYNC -> isPauseAirSync.value = prefs.getBoolean(KEY_PAUSE_AIRSYNC, true)
             KEY_DISABLE_PRIVATE_DNS -> isDisablePrivateDns.value = prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true)
             KEY_RESTRICT_BACKGROUND_APPS -> isRestrictBackgroundApps.value = prefs.getBoolean(KEY_RESTRICT_BACKGROUND_APPS, false)
             KEY_THEME_MODE -> themeMode.value = prefs.getInt(KEY_THEME_MODE, 0)
@@ -288,6 +291,7 @@ class SettingsRepository(
         isDisableNearbyScanning.value = prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false)
         isBlockBatterySaver.value = prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true)
         isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
+        isPauseAirSync.value = prefs.getBoolean(KEY_PAUSE_AIRSYNC, true)
         isDisablePrivateDns.value = prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true)
         themeMode.value = prefs.getInt(KEY_THEME_MODE, 0)
         isPitchBlack.value = prefs.getBoolean(KEY_PITCH_BLACK, false)
@@ -439,10 +443,16 @@ class SettingsRepository(
         isPauseAutoSync.value = enabled
     }
 
+    fun setPauseAirSync(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PAUSE_AIRSYNC, enabled).apply()
+        isPauseAirSync.value = enabled
+    }
+
     fun setRestrictBackgroundApps(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_RESTRICT_BACKGROUND_APPS, enabled).apply()
         isRestrictBackgroundApps.value = enabled
     }
+
     fun setDisablePrivateDns(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_DISABLE_PRIVATE_DNS, enabled).apply()
         isDisablePrivateDns.value = enabled
@@ -667,6 +677,7 @@ class SettingsRepository(
             disableNearbyScanning = isDisableNearbyScanning.value,
             blockBatterySaver = isBlockBatterySaver.value,
             pauseAutoSync = isPauseAutoSync.value,
+            pauseAirSync = isPauseAirSync.value,
             disablePrivateDns = isDisablePrivateDns.value,
             interruptionMode = 1,
             callHandlingMode = 0,
@@ -713,6 +724,7 @@ class SettingsRepository(
                 isDisableNearbyScanning,
                 isBlockBatterySaver,
                 isPauseAutoSync,
+                isPauseAirSync,
                 isDisablePrivateDns,
                 fpsOverride,
                 isDownscaleEnabled,
