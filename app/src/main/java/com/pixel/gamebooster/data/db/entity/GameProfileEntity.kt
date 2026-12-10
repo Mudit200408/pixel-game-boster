@@ -1,8 +1,10 @@
 package com.pixel.gamebooster.data.db.entity
 
+import androidx.annotation.Keep
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
+@Keep
 @Entity(tableName = "game_profiles")
 data class GameProfileEntity(
     @PrimaryKey

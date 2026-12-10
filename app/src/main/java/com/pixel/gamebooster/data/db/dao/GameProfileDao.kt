@@ -19,8 +19,17 @@ interface GameProfileDao {
     @Query("SELECT * FROM game_profiles")
     fun getAllProfilesFlow(): Flow<List<GameProfileEntity>>
 
+    @Query("SELECT * FROM game_profiles")
+    suspend fun getAllProfiles(): List<GameProfileEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertProfile(profile: GameProfileEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertProfiles(profiles: List<GameProfileEntity>)
+
+    @Query("DELETE FROM game_profiles")
+    suspend fun deleteAllProfiles()
 
     @Delete
     suspend fun deleteProfile(profile: GameProfileEntity)

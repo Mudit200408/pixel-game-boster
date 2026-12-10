@@ -1,6 +1,9 @@
 package com.pixel.gamebooster.ui.sheets
 
+import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Notifications
@@ -35,10 +39,10 @@ import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -77,6 +81,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pixel.gamebooster.R
+import com.pixel.gamebooster.data.backup.ConfigBackupManager
 import com.pixel.gamebooster.data.repository.SettingsRepository
 import com.pixel.gamebooster.update.OtaUpdater
 import com.pixel.gamebooster.interruption.DNDManager
@@ -90,6 +95,8 @@ import com.pixel.gamebooster.utils.HapticUtil
 import com.pixel.gamebooster.utils.PermissionHelper
 import com.pixel.gamebooster.utils.ShellUtils
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 private data class PermissionItem(
@@ -125,6 +132,7 @@ fun SettingsSheet(
     var isOverlayGranted by remember { mutableStateOf(PermissionHelper.hasOverlayPermission(context)) }
     var isWriteSettingsGranted by remember { mutableStateOf(PermissionHelper.hasWriteSettingsPermission(context)) }
     var showPairingDialog by remember { mutableStateOf(false) }
+    var pendingRestoreUri by remember { mutableStateOf<Uri?>(null) }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<OtaUpdater.OtaReleaseInfo?>(null) }
     var isDownloadingUpdate by remember { mutableStateOf(false) }
@@ -136,6 +144,34 @@ fun SettingsSheet(
     val checkErrorText = stringResource(R.string.settings_ota_check_error)
     val downloadErrorText = stringResource(R.string.settings_ota_download_error)
     val installPermissionText = stringResource(R.string.settings_ota_install_permission)
+
+    val exportSuccessTemplate = stringResource(R.string.settings_backup_export_success)
+    val exportErrorText = stringResource(R.string.settings_backup_export_error)
+    val importSuccessTemplate = stringResource(R.string.settings_backup_import_success)
+    val importErrorText = stringResource(R.string.settings_backup_import_error)
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = ConfigBackupManager.exportToUri(context, uri)
+                val msg = result.fold(
+                    onSuccess = { String.format(Locale.getDefault(), exportSuccessTemplate, it.preferencesCount, it.profilesCount) },
+                    onFailure = { exportErrorText },
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            pendingRestoreUri = uri
+        }
+    }
 
     fun refreshPermissions() {
         isShizukuGranted = ShellUtils.hasPermission(context)
@@ -390,7 +426,7 @@ fun SettingsSheet(
                         checked = isGameModeToastEnabled,
                         onCheckedChange = { repo.setGameModeToastEnabled(it) },
                         index = 1,
-                        count = 4,
+                        count = 3,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_diagnostics_title),
@@ -426,7 +462,57 @@ fun SettingsSheet(
                             }
                         },
                         index = 2,
-                        count = 4,
+                        count = 3,
+                    )
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.settings_section_backup),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                RoundedCardContainer {
+                    IconToggleItem(
+                        title = stringResource(R.string.settings_backup_export_title),
+                        subtitle = stringResource(R.string.settings_backup_export_desc),
+                        icon = Icons.Rounded.UploadFile,
+                        showToggle = false,
+                        onClick = {
+                            val dateStamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                            exportLauncher.launch("pixel-game-booster-backup-$dateStamp.json")
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        index = 0,
+                        count = 3,
+                    )
+                    IconToggleItem(
+                        title = stringResource(R.string.settings_backup_import_title),
+                        subtitle = stringResource(R.string.settings_backup_import_desc),
+                        icon = Icons.Rounded.Download,
+                        showToggle = false,
+                        onClick = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        trailingContent = {
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                        index = 1,
+                        count = 3,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_ota_title),
@@ -478,8 +564,8 @@ fun SettingsSheet(
                                 )
                             }
                         },
-                        index = 3,
-                        count = 4,
+                        index = 2,
+                        count = 3,
                     )
                 }
             }
@@ -692,6 +778,43 @@ fun SettingsSheet(
             },
         )
     }
+
+    pendingRestoreUri?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreUri = null },
+            title = { Text(stringResource(R.string.settings_backup_restore_dialog_title)) },
+            text = { Text(stringResource(R.string.settings_backup_restore_dialog_desc)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        HapticUtil.performUIHaptic(view)
+                        pendingRestoreUri = null
+                        scope.launch {
+                            val result = ConfigBackupManager.importFromUri(context, uri)
+                            val msg = result.fold(
+                                onSuccess = { String.format(Locale.getDefault(), importSuccessTemplate, it.preferencesCount, it.profilesCount) },
+                                onFailure = { importErrorText },
+                            )
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_backup_restore_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        HapticUtil.performVirtualKeyHaptic(view)
+                        pendingRestoreUri = null
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_backup_restore_cancel))
+                }
+            },
+        )
+    }
+
     availableUpdate?.let { release ->
         AlertDialog(
             onDismissRequest = {
