@@ -1,33 +1,70 @@
 package com.pixel.gamebooster.ui.screens
 
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.SignalCellularOff
 import androidx.compose.material.icons.rounded.SyncDisabled
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiTetheringOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.data.model.GameProfile
@@ -36,8 +73,26 @@ import com.pixel.gamebooster.ui.components.PullTitleHeader
 import com.pixel.gamebooster.ui.components.rememberPullTitleHeaderState
 import com.pixel.gamebooster.ui.core.cards.IconToggleItem
 import com.pixel.gamebooster.ui.core.containers.RoundedCardContainer
+import com.pixel.gamebooster.ui.theme.GoogleSansFlexRounded
 import com.pixel.gamebooster.ui.util.rememberAdaptiveLayoutInfo
+import com.pixel.gamebooster.utils.HapticUtil
 import kotlinx.coroutines.launch
+
+private const val AIRSYNC_PACKAGE = "com.sameerasw.airsync"
+
+private fun isPackageInstalled(context: Context, packageName: String): Boolean {
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(packageName, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(packageName, 0)
+        }
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
+    }
+}
 
 @Composable
 fun NetworkSyncScreen(
@@ -46,6 +101,8 @@ fun NetworkSyncScreen(
     scopedProfile: GameProfile? = null,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val isAirSyncInstalled = remember(context) { isPackageInstalled(context, AIRSYNC_PACKAGE) }
     val coroutineScope = rememberCoroutineScope()
     val isScoped = scopedPackage != null
 
@@ -64,6 +121,8 @@ fun NetworkSyncScreen(
     val globalDisableNearbyScanning by repo.isDisableNearbyScanning.collectAsState()
     val globalDisableMobileDataAlwaysOn by repo.isDisableMobileDataAlwaysOn.collectAsState()
     val globalPauseSync by repo.isPauseAutoSync.collectAsState()
+    val globalPauseAirSync by repo.isPauseAirSync.collectAsState()
+    val airSyncToken by repo.airSyncToken.collectAsState()
     val globalBlockBatterySaver by repo.isBlockBatterySaver.collectAsState()
 
     val lowLatency = currentProfile?.wifiLowLatency ?: globalLowLatency
@@ -75,6 +134,7 @@ fun NetworkSyncScreen(
     val disableNearbyScanning = currentProfile?.disableNearbyScanning ?: globalDisableNearbyScanning
     val disableMobileDataAlwaysOn = currentProfile?.disableMobileDataAlwaysOn ?: globalDisableMobileDataAlwaysOn
     val pauseSync = currentProfile?.pauseAutoSync ?: globalPauseSync
+    val pauseAirSync = currentProfile?.pauseAirSync ?: globalPauseAirSync
     val blockBatterySaver = currentProfile?.blockBatterySaver ?: globalBlockBatterySaver
 
     fun updateScoped(transform: (GameProfile) -> GameProfile) {
@@ -92,6 +152,7 @@ fun NetworkSyncScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .nestedScroll(headerState.nestedScrollConnection)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -159,7 +220,7 @@ fun NetworkSyncScreen(
                     )
                 }
 
-                // Column 2: Background Sync & Power cards
+                // Column 2: Background Sync, Power & AirSync cards
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -177,6 +238,16 @@ fun NetworkSyncScreen(
                             if (isScoped) updateScoped { p -> p.copy(blockBatterySaver = it) }
                             else repo.setBlockBatterySaver(it)
                         },
+                    )
+                    NetworkAirSyncSection(
+                        isInstalled = isAirSyncInstalled,
+                        pauseAirSync = pauseAirSync,
+                        airSyncToken = airSyncToken,
+                        onPauseAirSyncChange = {
+                            if (isScoped) updateScoped { p -> p.copy(pauseAirSync = it) }
+                            else repo.setPauseAirSync(it)
+                        },
+                        onAirSyncTokenChange = { repo.setAirSyncToken(it) },
                     )
                 }
             }
@@ -238,6 +309,16 @@ fun NetworkSyncScreen(
                     if (isScoped) updateScoped { p -> p.copy(blockBatterySaver = it) }
                     else repo.setBlockBatterySaver(it)
                 },
+            )
+            NetworkAirSyncSection(
+                isInstalled = isAirSyncInstalled,
+                pauseAirSync = pauseAirSync,
+                airSyncToken = airSyncToken,
+                onPauseAirSyncChange = {
+                    if (isScoped) updateScoped { p -> p.copy(pauseAirSync = it) }
+                    else repo.setPauseAirSync(it)
+                },
+                onAirSyncTokenChange = { repo.setAirSyncToken(it) },
             )
         }
     }
@@ -376,6 +457,184 @@ private fun NetworkBackgroundSyncSection(
             index = 0,
             count = 1,
         )
+    }
+}
+
+@Composable
+private fun NetworkAirSyncSection(
+    isInstalled: Boolean,
+    pauseAirSync: Boolean,
+    airSyncToken: String,
+    onPauseAirSyncChange: (Boolean) -> Unit,
+    onAirSyncTokenChange: (String) -> Unit,
+) {
+    val view = LocalView.current
+    val focusManager = LocalFocusManager.current
+    var tokenVisible by remember { mutableStateOf(false) }
+    var isFocused by remember { mutableStateOf(false) }
+    var draftToken by remember { mutableStateOf(airSyncToken) }
+
+    LaunchedEffect(airSyncToken, isFocused) {
+        if (!isFocused && draftToken != airSyncToken) {
+            draftToken = airSyncToken
+        }
+    }
+
+    val effectiveChecked = isInstalled && pauseAirSync
+    val cardContainerColor = if (effectiveChecked) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+
+    Text(
+        text = stringResource(R.string.net_section_airsync),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 8.dp),
+    )
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = cardContainerColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (!isInstalled) Modifier.alpha(0.5f) else Modifier),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            IconToggleItem(
+                title = stringResource(R.string.net_pause_airsync_title),
+                subtitle = stringResource(
+                    if (isInstalled) {
+                        R.string.net_pause_airsync_desc
+                    } else {
+                        R.string.net_airsync_not_installed
+                    },
+                ),
+                command = stringResource(R.string.net_pause_airsync_cmd),
+                icon = ImageVector.vectorResource(R.drawable.ic_airsync),
+                isChecked = effectiveChecked,
+                onCheckedChange = onPauseAirSyncChange,
+                enabled = isInstalled,
+                index = 0,
+                count = 1,
+            )
+
+            AnimatedVisibility(
+                visible = effectiveChecked,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.net_airsync_token_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    OutlinedTextField(
+                        value = draftToken,
+                        onValueChange = { draftToken = it },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.net_airsync_token_placeholder),
+                                style = TextStyle(fontFamily = GoogleSansFlexRounded),
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                text = stringResource(R.string.net_airsync_token_helper),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                            )
+                        },
+                        visualTransformation = if (tokenVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                HapticUtil.performVirtualKeyHaptic(view)
+                                onAirSyncTokenChange(draftToken.trim())
+                                focusManager.clearFocus()
+                            },
+                        ),
+                        trailingIcon = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        HapticUtil.performVirtualKeyHaptic(view)
+                                        tokenVisible = !tokenVisible
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = if (tokenVisible) {
+                                            Icons.Rounded.VisibilityOff
+                                        } else {
+                                            Icons.Rounded.Visibility
+                                        },
+                                        contentDescription = stringResource(
+                                            if (tokenVisible) {
+                                                R.string.net_airsync_token_hide
+                                            } else {
+                                                R.string.net_airsync_token_show
+                                            },
+                                        ),
+                                    )
+                                }
+                                if (isFocused) {
+                                    IconButton(
+                                        onClick = {
+                                            HapticUtil.performVirtualKeyHaptic(view)
+                                            onAirSyncTokenChange(draftToken.trim())
+                                            focusManager.clearFocus()
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = stringResource(R.string.net_airsync_token_save),
+                                        )
+                                    }
+                                } else if (draftToken.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            HapticUtil.performVirtualKeyHaptic(view)
+                                            draftToken = ""
+                                            onAirSyncTokenChange("")
+                                        },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Clear,
+                                            contentDescription = stringResource(R.string.net_airsync_token_clear),
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focusState ->
+                                isFocused = focusState.isFocused
+                            },
+                    )
+                }
+            }
+        }
     }
 }
 

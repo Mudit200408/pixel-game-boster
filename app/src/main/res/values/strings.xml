@@ -178,10 +178,22 @@
     <string name="net_restrict_bg_network_desc">Turns on Data Saver while whitelisting the game to block background traffic.</string>
     <string name="net_restrict_bg_network_cmd" translatable="false">cmd netpolicy set restrict-background true</string>
     <string name="net_section_sync">Background Sync</string>
+    <string name="net_section_airsync">AirSync</string>
     <string name="net_section_power">Power</string>
     <string name="net_pause_sync_title">Pause Master Auto-Sync</string>
     <string name="net_pause_sync_desc">Pauses background account sync to save bandwidth and CPU.</string>
     <string name="net_pause_sync_cmd" translatable="false">ContentResolver.setMasterSyncAutomatically(false)</string>
+    <string name="net_pause_airsync_title">Pause AirSync Transfers</string>
+    <string name="net_pause_airsync_desc">Pauses AirSync background transfers to reduce local network lag.</string>
+    <string name="net_airsync_not_installed">AirSync is not installed on this device.</string>
+    <string name="net_pause_airsync_cmd" translatable="false">sendBroadcast(com.sameerasw.airsync.action.PAUSE_SYNC --es token &lt;token&gt;)</string>
+    <string name="net_airsync_token_label">AirSync external control token</string>
+    <string name="net_airsync_token_placeholder">Paste token from AirSync</string>
+    <string name="net_airsync_token_helper">Enable in AirSync: Settings → Integrations → External control, then paste the token here.</string>
+    <string name="net_airsync_token_show">Show token</string>
+    <string name="net_airsync_token_hide">Hide token</string>
+    <string name="net_airsync_token_save">Save token</string>
+    <string name="net_airsync_token_clear">Clear token</string>
     <string name="net_block_battery_saver_title">Suppress Battery Saver</string>
     <string name="net_block_battery_saver_desc">Prevents Battery Saver from slowing down your CPU while gaming.</string>
     <string name="net_block_battery_saver_cmd" translatable="false">settings put global low_power 0 &amp;&amp; cmd power set-mode 0</string>
