@@ -417,7 +417,7 @@ fun SettingsSheet(
                         checked = isTactileHaptics,
                         onCheckedChange = { repo.setTactileHaptics(it) },
                         index = 0,
-                        count = 3,
+                        count = 2,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_game_mode_toast_title),
@@ -426,8 +426,21 @@ fun SettingsSheet(
                         checked = isGameModeToastEnabled,
                         onCheckedChange = { repo.setGameModeToastEnabled(it) },
                         index = 1,
-                        count = 3,
+                        count = 2,
                     )
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.settings_section_updates),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                RoundedCardContainer {
                     IconToggleItem(
                         title = stringResource(R.string.settings_diagnostics_title),
                         subtitle = stringResource(R.string.settings_diagnostics_desc),
@@ -461,8 +474,8 @@ fun SettingsSheet(
                                 )
                             }
                         },
-                        index = 2,
-                        count = 3,
+                        index = 0,
+                        count = 1,
                     )
                 }
             }
@@ -494,7 +507,7 @@ fun SettingsSheet(
                             )
                         },
                         index = 0,
-                        count = 3,
+                        count = 2,
                     )
                     IconToggleItem(
                         title = stringResource(R.string.settings_backup_import_title),
@@ -512,8 +525,21 @@ fun SettingsSheet(
                             )
                         },
                         index = 1,
-                        count = 3,
+                        count = 2,
                     )
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.settings_section_updates),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 4.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                RoundedCardContainer {
                     IconToggleItem(
                         title = stringResource(R.string.settings_ota_title),
                         subtitle = if (isCheckingUpdate) {
@@ -564,8 +590,8 @@ fun SettingsSheet(
                                 )
                             }
                         },
-                        index = 2,
-                        count = 3,
+                        index = 0,
+                        count = 1,
                     )
                 }
             }

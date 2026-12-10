@@ -212,6 +212,7 @@
     <string name="settings_backup_restore_dialog_desc">This will replace your current global settings and all per-game profiles with the contents of the selected backup file.</string>
     <string name="settings_backup_restore_confirm">Restore</string>
     <string name="settings_backup_restore_cancel">Cancel</string>
+    <string name="settings_section_updates">Updates</string>
     <string name="settings_ota_title">Check for Updates</string>
     <string name="settings_ota_desc">Current version: v%1$s</string>
     <string name="settings_ota_checking">Checking for updates…</string>
