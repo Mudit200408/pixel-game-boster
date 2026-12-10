@@ -399,7 +399,6 @@ class SystemSettingSnapshotManagerTest {
         repo.setDisablePrivateDns(false)
         repo.setBlockBatterySaver(false)
         repo.setPauseAutoSync(false)
-        repo.setPauseAirSync(false)
 
         Settings.System.putString(context.contentResolver, "screen_brightness_mode", "1")
         Settings.Secure.putString(context.contentResolver, "columbus_enabled", "1")

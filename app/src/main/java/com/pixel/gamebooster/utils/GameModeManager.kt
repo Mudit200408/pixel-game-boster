@@ -378,13 +378,6 @@ object GameModeManager {
         prefs.edit().remove(KEY_AUTO_SYNC_PREV).apply()
     }
 
-    fun recoverLeakedAirSync(context: Context) {
-        if (isGameModeActive) return
-        val prefs = getPrefs(context)
-        if (!prefs.getBoolean(KEY_AIRSYNC_PAUSED, false)) return
-        resumeAirSync(context)
-    }
-
     fun recoverLeakedNetPolicy(context: Context) {
         if (isGameModeActive) return
         val prefs = getPrefs(context)
@@ -558,7 +551,6 @@ object GameModeManager {
         recoverLeakedGameIntervention(context)
         recoverLeakedWifiCli(context)
         recoverLeakedAutoSync(context)
-        recoverLeakedAirSync(context)
         recoverLeakedNetPolicy(context)
         recoverLeakedFixedPerformanceMode(context)
         recoverLeakedSuspendedPackages(context)

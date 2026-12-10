@@ -288,7 +288,6 @@ class SettingsRepository(
         isDisableNearbyScanning.value = prefs.getBoolean(KEY_DISABLE_NEARBY_SCANNING, false)
         isBlockBatterySaver.value = prefs.getBoolean(KEY_BLOCK_BATTERY_SAVER, true)
         isPauseAutoSync.value = prefs.getBoolean(KEY_PAUSE_AUTO_SYNC, true)
-        isPauseAirSync.value = prefs.getBoolean(KEY_PAUSE_AIRSYNC, true)
         isDisablePrivateDns.value = prefs.getBoolean(KEY_DISABLE_PRIVATE_DNS, true)
         themeMode.value = prefs.getInt(KEY_THEME_MODE, 0)
         isPitchBlack.value = prefs.getBoolean(KEY_PITCH_BLACK, false)
