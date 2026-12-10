@@ -1,5 +1,6 @@
 package com.pixel.gamebooster.ui.sheets
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Contrast
 import androidx.compose.material.icons.rounded.DarkMode
@@ -29,20 +31,26 @@ import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.QueryStats
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Vibration
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,6 +58,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +77,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.pixel.gamebooster.R
 import com.pixel.gamebooster.data.repository.SettingsRepository
+import com.pixel.gamebooster.update.OtaUpdater
 import com.pixel.gamebooster.interruption.DNDManager
 import com.pixel.gamebooster.ui.core.cards.IconToggleItem
 import com.pixel.gamebooster.ui.core.containers.RoundedCardContainer
@@ -78,6 +88,8 @@ import com.pixel.gamebooster.ui.util.rememberAdaptiveLayoutInfo
 import com.pixel.gamebooster.utils.HapticUtil
 import com.pixel.gamebooster.utils.PermissionHelper
 import com.pixel.gamebooster.utils.ShellUtils
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 private data class PermissionItem(
     val id: String,
@@ -111,6 +123,17 @@ fun SettingsSheet(
     var isOverlayGranted by remember { mutableStateOf(PermissionHelper.hasOverlayPermission(context)) }
     var isWriteSettingsGranted by remember { mutableStateOf(PermissionHelper.hasWriteSettingsPermission(context)) }
     var showPairingDialog by remember { mutableStateOf(false) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<OtaUpdater.OtaReleaseInfo?>(null) }
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf(0f) }
+    val scope = rememberCoroutineScope()
+
+    val currentVersionName = remember(context) { OtaUpdater.getCurrentVersionName(context) }
+    val upToDateTemplate = stringResource(R.string.settings_ota_up_to_date)
+    val checkErrorText = stringResource(R.string.settings_ota_check_error)
+    val downloadErrorText = stringResource(R.string.settings_ota_download_error)
+    val installPermissionText = stringResource(R.string.settings_ota_install_permission)
 
     fun refreshPermissions() {
         isShizukuGranted = ShellUtils.hasPermission(context)
@@ -362,7 +385,60 @@ fun SettingsSheet(
                         checked = isGameModeToastEnabled,
                         onCheckedChange = { repo.setGameModeToastEnabled(it) },
                         index = 1,
-                        count = 2,
+                        count = 3,
+                    )
+                    IconToggleItem(
+                        title = stringResource(R.string.settings_ota_title),
+                        subtitle = if (isCheckingUpdate) {
+                            stringResource(R.string.settings_ota_checking)
+                        } else {
+                            stringResource(R.string.settings_ota_desc, currentVersionName)
+                        },
+                        icon = Icons.Rounded.SystemUpdate,
+                        showToggle = false,
+                        enabled = !isCheckingUpdate,
+                        onClick = {
+                            isCheckingUpdate = true
+                            scope.launch {
+                                val result = OtaUpdater.checkForUpdate(context)
+                                isCheckingUpdate = false
+                                result.fold(
+                                    onSuccess = { checkResult ->
+                                        when (checkResult) {
+                                            is OtaUpdater.UpdateCheckResult.UpdateAvailable -> {
+                                                availableUpdate = checkResult.release
+                                            }
+                                            is OtaUpdater.UpdateCheckResult.UpToDate -> {
+                                                Toast.makeText(
+                                                    context,
+                                                    String.format(Locale.getDefault(), upToDateTemplate, checkResult.currentVersion),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                    },
+                                    onFailure = {
+                                        Toast.makeText(context, checkErrorText, Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                            }
+                        },
+                        trailingContent = {
+                            if (isCheckingUpdate) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        index = 2,
+                        count = 3,
                     )
                 }
             }
@@ -572,6 +648,89 @@ fun SettingsSheet(
             onDismissRequest = {
                 showPairingDialog = false
                 refreshPermissions()
+            },
+        )
+    }
+    availableUpdate?.let { release ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!isDownloadingUpdate) availableUpdate = null
+            },
+            title = { Text(stringResource(R.string.settings_ota_dialog_title, release.tagName)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (release.apkSizeBytes > 0) {
+                        val sizeMb = String.format(Locale.US, "%.1f MB", release.apkSizeBytes / (1024.0 * 1024.0))
+                        Text(
+                            text = stringResource(R.string.settings_ota_size, sizeMb),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    if (release.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = release.releaseNotes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (isDownloadingUpdate) {
+                        val pct = (downloadProgress * 100).toInt().coerceIn(0, 100)
+                        LinearProgressIndicator(
+                            progress = { downloadProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_ota_downloading, pct),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isDownloadingUpdate,
+                    onClick = {
+                        HapticUtil.performUIHaptic(view)
+                        if (!OtaUpdater.canRequestPackageInstalls(context)) {
+                            Toast.makeText(context, installPermissionText, Toast.LENGTH_LONG).show()
+                            context.startActivity(OtaUpdater.createInstallPermissionIntent(context))
+                            return@TextButton
+                        }
+                        isDownloadingUpdate = true
+                        downloadProgress = 0f
+                        scope.launch {
+                            val downloadResult = OtaUpdater.downloadApk(context, release) { progress ->
+                                downloadProgress = progress
+                            }
+                            isDownloadingUpdate = false
+                            downloadResult.fold(
+                                onSuccess = { apkFile ->
+                                    availableUpdate = null
+                                    OtaUpdater.launchApkInstaller(context, apkFile)
+                                },
+                                onFailure = {
+                                    Toast.makeText(context, downloadErrorText, Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.settings_ota_download_install))
+                }
+            },
+            dismissButton = {
+                if (!isDownloadingUpdate) {
+                    TextButton(
+                        onClick = {
+                            HapticUtil.performVirtualKeyHaptic(view)
+                            availableUpdate = null
+                        },
+                    ) {
+                        Text(stringResource(R.string.settings_ota_later))
+                    }
+                }
             },
         )
     }
