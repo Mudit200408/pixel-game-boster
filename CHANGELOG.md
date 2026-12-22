@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.2.1]
+
+- Added AirSync integration to automatically pause and resume AirSync transfers during gameplay
+- Added a Pause AirSync tile to the in-game overlay
+
 ## [v1.2.0]
 
 - Added per-app Suspend (force-stop + suspend) and AppOps freeze mode selector

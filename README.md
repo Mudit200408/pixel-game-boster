@@ -7,7 +7,7 @@
 A clean, **Material 3 Expressive** performance booster and in-game overlay built for Google Pixel phones — no root required. *(It may work on other Android devices too, but it hasn't been tested on them.)*
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-1.0.0-1A8CFF?style=flat&labelColor=1E293B" alt="Version" />
+  <img src="https://img.shields.io/badge/Version-1.2.1-1A8CFF?style=flat&labelColor=1E293B" alt="Version" />
   <img src="https://img.shields.io/badge/Android-12%2B-2E64E8?style=flat&labelColor=1E293B&logo=android&logoColor=white" alt="Android 12+" />
   <img src="https://img.shields.io/badge/Root-Not%20Required%20(Shizuku)-5E35B1?style=flat&labelColor=1E293B" alt="No Root" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-39249B?style=flat&labelColor=1E293B" alt="License" /></a>
@@ -70,6 +70,7 @@ Tested on **Google Pixel 9** using **3DMark Steel Nomad Light Stress Test (20 lo
 ### Network & Power Stabilization
 - **Lower Ping & Fewer Spikes:** Keeps Wi-Fi in high-performance/low-latency mode, pauses background Wi-Fi & Bluetooth scans, and prevents sudden network switches.
 - **Private DNS & Sync Bypass:** Temporarily turns off Private DNS and pauses master auto-sync while gaming — then restores everything on exit.
+- **AirSync Integration:** Automatically pauses and resumes AirSync transfers during gameplay using your AirSync external control token, with a quick toggle in the in-game overlay.
 - **Battery Saver Protection:** Prevents Battery Saver from throttling performance mid-match (with low-battery alerts at 20%, 10%, and 5%).
 
 ### Customizable In-Game Overlay & Screen Recorder
